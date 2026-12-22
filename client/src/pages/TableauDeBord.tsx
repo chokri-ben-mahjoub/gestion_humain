@@ -7,6 +7,7 @@ import Icon, { type IconName } from '../components/Icon';
 import { Avatar, Empty, Loaded, PageTitle } from '../components/ui';
 import PointageCard from '../components/PointageCard';
 import { leaveTypes, period, shortDate, weekDate } from '../format';
+import { t } from '../i18n';
 
 function Figure({ label, value, detail, icon, to, accent }: {
   label: string; value: number; detail: string; icon: IconName; to: string; accent?: boolean;
@@ -30,19 +31,19 @@ function Trend({ data }: { data: Dashboard['trend'] }) {
   return (
     <section className="card lg:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold">Présences sur 10 jours ouvrés</h2>
+        <h2 className="text-lg font-extrabold">{t('Présences sur 10 jours ouvrés')}</h2>
         <div className="flex gap-4 text-sm font-semibold text-muted">
-          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-present" />Présents</span>
-          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-absent" />Absents</span>
+          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-present" />{t('Présents')}</span>
+          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-absent" />{t('Absents')}</span>
         </div>
       </div>
       <p className="mt-1 text-sm text-muted" aria-live="polite">
-        {shortDate(shown.day)} : <b className="text-ink">{shown.present}</b> présent(s), <b className="text-ink">{shown.absent}</b> absent(s)
+        {shortDate(shown.day)} : <b className="text-ink">{t('{p} présent(s), {a} absent(s)', { p: shown.present, a: shown.absent })}</b>
       </p>
       <div className="mt-4 flex h-48 items-stretch gap-1 sm:gap-3" onMouseLeave={() => setActive(null)}>
         {data.map((d, i) => (
           <button key={d.day} type="button" onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}
-            aria-label={`${shortDate(d.day)} : ${d.present} présents, ${d.absent} absents`}
+            aria-label={`${shortDate(d.day)} : ${t('{p} présent(s), {a} absent(s)', { p: d.present, a: d.absent })}`}
             className={`flex min-w-0 flex-1 flex-col items-center justify-end gap-2 rounded-xl ${active === i ? 'bg-soft' : ''}`}>
             <span className="flex w-full max-w-7 flex-1 flex-col justify-end gap-0.5 border-b border-line">
               {d.absent > 0 && <span className="rounded-t bg-absent" style={{ height: `${(d.absent / max) * 100}%` }} />}
@@ -61,34 +62,34 @@ export default function TableauDeBord() {
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/dashboard') });
   return (
     <>
-      <PageTitle title={`Bonjour, ${user!.firstName}`} subtitle={query.data && weekDate(query.data.today)} />
+      <PageTitle title={t('Bonjour, {name}', { name: user!.firstName })} subtitle={query.data && weekDate(query.data.today)} />
       <Loaded query={query}>{(d) => {
         const biggest = Math.max(1, ...d.departments.map((x) => x.count));
         return (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-              <Figure accent label="Effectif" value={d.headcount} detail={user!.role === 'manager' ? 'dans mon équipe' : 'personnes actives'} icon="users" to="/employes" />
-              <Figure label="Présents" value={d.present} detail={`dont ${d.late} en retard`} icon="check" to="/presences" />
-              <Figure label="Absents" value={d.absent + d.onLeave} detail={`dont ${d.onLeave} en congé`} icon="alert" to="/presences" />
-              <Figure label="Congés en attente" value={d.pendingLeaves} detail="à valider" icon="leave" to="/conges" />
+              <Figure accent label={t('Effectif')} value={d.headcount} detail={user!.role === 'manager' ? t('dans mon équipe') : t('personnes actives')} icon="users" to="/employes" />
+              <Figure label={t('Présents')} value={d.present} detail={t('dont {n} en retard', { n: d.late })} icon="check" to="/presences" />
+              <Figure label={t('Absents')} value={d.absent + d.onLeave} detail={t('dont {n} en congé', { n: d.onLeave })} icon="alert" to="/presences" />
+              <Figure label={t('Congés en attente')} value={d.pendingLeaves} detail={t('à valider')} icon="leave" to="/conges" />
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <Trend data={d.trend} />
               <PointageCard />
               <section className="card">
-                <h2 className="mb-4 text-lg font-extrabold">Effectif par service</h2>
+                <h2 className="mb-4 text-lg font-extrabold">{t('Effectif par service')}</h2>
                 <ul className="space-y-3">
                   {d.departments.map((s) => (
                     <li key={s.name}>
-                      <div className="flex justify-between text-sm"><span className="font-semibold">{s.name}</span><span className="text-muted">{s.count}</span></div>
+                      <div className="flex justify-between text-sm"><span className="font-semibold">{t(s.name)}</span><span className="text-muted">{s.count}</span></div>
                       <div className="mt-1 h-2 rounded-full bg-soft"><div className="h-2 rounded-full bg-brand" style={{ width: `${(s.count / biggest) * 100}%` }} /></div>
                     </li>
                   ))}
                 </ul>
               </section>
               <section className="card lg:col-span-2">
-                <h2 className="mb-4 text-lg font-extrabold">Congés des 14 prochains jours</h2>
-                {d.upcoming.length === 0 ? <Empty>Personne en congé sur cette période.</Empty> : (
+                <h2 className="mb-4 text-lg font-extrabold">{t('Congés des 14 prochains jours')}</h2>
+                {d.upcoming.length === 0 ? <Empty>{t('Personne en congé sur cette période.')}</Empty> : (
                   <ul className="grid gap-3 sm:grid-cols-2">
                     {d.upcoming.map((l) => (
                       <li key={`${l.employee}${l.startDate}`} className="flex items-center gap-3 rounded-2xl bg-soft p-3">

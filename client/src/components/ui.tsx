@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { api } from '../api';
 import Icon from './Icon';
+import { t } from '../i18n';
 
 const hues = ['bg-emerald-500/15 text-emerald-800 dark:text-emerald-200', 'bg-amber-500/20 text-amber-900 dark:text-amber-200',
   'bg-sky-500/15 text-sky-800 dark:text-sky-200', 'bg-rose-500/15 text-rose-800 dark:text-rose-200',
@@ -76,7 +77,7 @@ export function Loaded<T>({ query, children }: {
 }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
   if (query.error) return <Alert>{query.error.message}</Alert>;
-  return <div className="h-40 animate-pulse rounded-3xl bg-soft" aria-label="Chargement" />;
+  return <div className="h-40 animate-pulse rounded-3xl bg-soft" aria-label={t('Chargement')} />;
 }
 
 /** Fenêtre modale native : feuille en bas sur téléphone, centrée sur ordinateur. */
@@ -88,7 +89,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       className="rise m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-surface p-5 text-ink backdrop:bg-black/50 sm:m-auto sm:max-w-xl sm:rounded-3xl sm:p-7">
       <div className="mb-5 flex items-center justify-between gap-3">
         <h2 className="text-xl font-extrabold">{title}</h2>
-        <button type="button" onClick={onClose} className="btn-ghost !min-h-10 !px-2.5" aria-label="Fermer"><Icon name="close" /></button>
+        <button type="button" onClick={onClose} className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Fermer')}><Icon name="close" /></button>
       </div>
       {children}
     </dialog>

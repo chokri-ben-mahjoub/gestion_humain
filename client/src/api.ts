@@ -1,3 +1,5 @@
+import { t, translateError } from './i18n';
+
 export type Role = 'admin_rh' | 'manager' | 'employe';
 export interface User {
   id: string; firstName: string; lastName: string; email: string; role: Role;
@@ -56,11 +58,11 @@ export async function request<T>(path: string, body?: unknown, method?: string, 
     headers,
     body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   }).catch(() => {
-    throw new ApiError(0, 'Serveur injoignable.');
+    throw new ApiError(0, t('Serveur injoignable.'));
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.message ?? 'Une erreur est survenue.', data.code);
+  if (!res.ok) throw new ApiError(res.status, translateError(data.message ?? 'Une erreur est survenue.'), data.code);
   return data as T;
 }
 
@@ -101,7 +103,7 @@ export async function download(path: string, name: string): Promise<void> {
   const get = () => fetch(`/api${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
   let res = await get();
   if (res.status === 401 && await refreshSession()) res = await get();
-  if (!res.ok) throw new ApiError(res.status, 'Téléchargement impossible.');
+  if (!res.ok) throw new ApiError(res.status, t('Téléchargement impossible.'));
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement('a');
   link.href = url;

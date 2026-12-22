@@ -4,6 +4,7 @@ import type { Role, User } from './api';
 import { useAuth } from './auth';
 import Icon, { type IconName } from './components/Icon';
 import { Avatar } from './components/ui';
+import Langue from './components/Langue';
 import { roles } from './format';
 import Accueil from './pages/Accueil';
 import Compte, { PasswordForm } from './pages/Compte';
@@ -14,17 +15,18 @@ import Planning from './pages/Planning';
 import Presences from './pages/Presences';
 import TableauDeBord from './pages/TableauDeBord';
 import { applyTheme, toggleTheme } from './theme';
+import { t } from './i18n';
 
 const everyone: Role[] = ['admin_rh', 'manager', 'employe'];
 const leads: Role[] = ['admin_rh', 'manager'];
 
 /** Chaque page, avec les rôles qui y ont accès. L'API applique le même contrôle. */
 const pages: { path: string; label: (role: Role) => string; icon: IconName; roles: Role[]; element: ReactNode }[] = [
-  { path: '/', label: () => 'Accueil', icon: 'home', roles: everyone, element: <Home /> },
-  { path: '/employes', label: (r) => (r === 'manager' ? 'Mon équipe' : 'Employés'), icon: 'users', roles: leads, element: <Employes /> },
-  { path: '/conges', label: () => 'Congés', icon: 'leave', roles: everyone, element: <Conges /> },
-  { path: '/planning', label: () => 'Planning', icon: 'calendar', roles: leads, element: <Planning /> },
-  { path: '/presences', label: () => 'Présences', icon: 'clock', roles: everyone, element: <Presences /> },
+  { path: '/', label: () => t('Accueil'), icon: 'home', roles: everyone, element: <Home /> },
+  { path: '/employes', label: (r) => (r === 'manager' ? t('Mon équipe') : t('Employés')), icon: 'users', roles: leads, element: <Employes /> },
+  { path: '/conges', label: () => t('Congés'), icon: 'leave', roles: everyone, element: <Conges /> },
+  { path: '/planning', label: () => t('Planning'), icon: 'calendar', roles: leads, element: <Planning /> },
+  { path: '/presences', label: () => t('Présences'), icon: 'clock', roles: everyone, element: <Presences /> },
 ];
 
 function Home() {
@@ -34,7 +36,7 @@ function Home() {
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <Link to="/" className={`flex items-center gap-2.5 font-display text-xl font-extrabold ${light ? 'text-white' : ''}`}>
-      <img src="/icon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/15" />Équipage
+      <img src="/icon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/15" />{t('Équipage')}
     </Link>
   );
 }
@@ -43,7 +45,7 @@ function ThemeButton({ className }: { className: string }) {
   const [dark, setDark] = useState(applyTheme);
   return (
     <button type="button" onClick={() => setDark(toggleTheme())} className={className}
-      aria-label={dark ? 'Passer au thème clair' : 'Passer au thème sombre'}>
+      aria-label={dark ? t('Passer au thème clair') : t('Passer au thème sombre')}>
       <Icon name={dark ? 'sun' : 'moon'} />
     </button>
   );
@@ -73,10 +75,11 @@ function Shell({ user }: { user: User }) {
               <span className="block truncate text-white/65">{roles[user.role]}</span>
             </span>
           </Link>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Langue className="rounded-xl bg-white/10 px-2.5 hover:bg-white/20" />
             <ThemeButton className="grid size-10 cursor-pointer place-items-center rounded-xl bg-white/10 hover:bg-white/20" />
-            <button type="button" onClick={signOut} className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold hover:bg-white/20">
-              <Icon name="logout" className="size-4" />Déconnexion
+            <button type="button" onClick={signOut} className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold hover:bg-white/20">
+              <Icon name="logout" className="size-4" />{t('Déconnexion')}
             </button>
           </div>
         </div>
@@ -85,8 +88,9 @@ function Shell({ user }: { user: User }) {
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur lg:hidden">
         <Logo />
         <div className="flex items-center gap-2">
+          <Langue className="btn-ghost !min-h-10 !px-2.5" />
           <ThemeButton className="btn-ghost !min-h-10 !px-2.5" />
-          <Link to="/compte" aria-label="Mon compte"><Avatar name={name} id={user.id} /></Link>
+          <Link to="/compte" aria-label={t('Mon compte')}><Avatar name={name} id={user.id} /></Link>
         </div>
       </header>
 
@@ -115,7 +119,7 @@ export default function App() {
   if (loading) {
     return (
       <div className="grid min-h-screen place-items-center p-6 text-center text-muted">
-        <p className="animate-pulse">Chargement…<br /><span className="text-sm">Le premier accès peut prendre une minute.</span></p>
+        <p className="animate-pulse">{t('Chargement…')}<br /><span className="text-sm">{t('Le premier accès peut prendre une minute.')}</span></p>
       </div>
     );
   }
@@ -124,10 +128,11 @@ export default function App() {
     return (
       <div className="grid min-h-screen place-items-center p-4">
         <div className="card w-full max-w-md">
-          <h1 className="text-2xl font-extrabold">Bienvenue, {user.firstName}</h1>
-          <p className="mt-1 mb-5 text-muted">Remplacez le mot de passe provisoire par le vôtre.</p>
+          <Langue className="float-end text-brand-strong" />
+          <h1 className="text-2xl font-extrabold">{t('Bienvenue, {name}', { name: user.firstName })}</h1>
+          <p className="mt-1 mb-5 text-muted">{t('Remplacez le mot de passe provisoire par le vôtre.')}</p>
           <PasswordForm />
-          <button type="button" onClick={signOut} className="btn-ghost mt-3 w-full">Se déconnecter</button>
+          <button type="button" onClick={signOut} className="btn-ghost mt-3 w-full">{t('Se déconnecter')}</button>
         </div>
       </div>
     );
