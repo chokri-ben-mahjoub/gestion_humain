@@ -7,6 +7,8 @@ import { config } from '../src/config.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool } from '../src/db/pool.js';
 import { workingDays } from '../src/days.js';
+import { computePayslip, progressiveTax, type PayInput } from '../src/payroll/compute.js';
+import { DEFAULT_SETTINGS } from '../src/payroll/settings.js';
 
 const url = new URL(config.databaseUrl());
 url.pathname = '/rh_test';
@@ -157,6 +159,96 @@ describe('profil et photo', () => {
     const seen = await as('chef').get(`/api/employees/${ids.membre}`);
     expect(seen.body.email).toBe('membre@test.fr');
     expect(seen.body).not.toHaveProperty('address');
+  });
+});
+
+describe('calcul de paie', () => {
+  // Juin 2026 : 22 jours ouvrés, le 1er est un lundi.
+  const input = (extra: Partial<PayInput> = {}): PayInput => ({
+    month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', married: false, children: 0,
+    attendance: [], leaves: [], items: [], ...extra,
+  });
+  const at = (day: string, status = 'present', checkIn: string | null = '08:00', checkOut: string | null = '17:00') =>
+    ({ day, status, checkIn, checkOut });
+
+  it('applique le barème par tranches', () => {
+    expect(progressiveTax(12000, DEFAULT_SETTINGS.tax.brackets)).toBe(1250);
+  });
+  it('calcule un mois complet', () => {
+    const slip = computePayslip(input(), DEFAULT_SETTINGS);
+    expect(slip.gross).toBe(2200);
+    expect(slip.contributions[0].amount).toBe(212.96);
+    // Annuel : 23844,48 - 2000 = 21844,48 ; impôt 3803,344 ; solidarité 109,222.
+    expect(slip.taxes.map((t) => t.amount)).toEqual([316.945, 9.102]);
+    expect(slip.net).toBe(1660.993);
+  });
+  it('compte heures supplémentaires, week-end, absences et congé sans solde', () => {
+    const slip = computePayslip(input({
+      attendance: [
+        at('2026-06-01', 'present', '08:00', '19:00'), at('2026-06-02', 'present', '08:00', '17:10'),
+        at('2026-06-06', 'present', '08:00', '12:00'), at('2026-06-03', 'absent', null, null),
+        at('2026-06-04', 'absent', null, null),
+      ],
+      leaves: [
+        { type: 'conge_paye', startDate: '2026-06-04', endDate: '2026-06-04' },
+        { type: 'sans_solde', startDate: '2026-06-08', endDate: '2026-06-09' },
+      ],
+    }), DEFAULT_SETTINGS);
+    expect(slip.counts).toMatchObject({ overtimeHours: 2, weekendHours: 4, absentDays: 1, unpaidDays: 2 });
+    expect(slip.earnings.map((l) => l.amount)).toEqual([2200, -100, -200, 44.424, 101.54]);
+  });
+  it('ajoute primes et retenues', () => {
+    const slip = computePayslip(input({ items: [
+      { kind: 'prime', label: 'Transport', amount: 100, taxable: false },
+      { kind: 'retenue', label: 'Avance', amount: 50, taxable: false },
+    ] }), DEFAULT_SETTINGS);
+    expect(slip.gross).toBe(2200);
+    expect(slip.net).toBe(1710.993);
+  });
+  it('ne descend jamais sous zéro pour un mois non travaillé', () => {
+    const slip = computePayslip(input({ hireDate: '2026-07-01' }), DEFAULT_SETTINGS);
+    expect(slip.gross).toBe(0);
+    expect(slip.net).toBe(0);
+  });
+});
+
+describe('paie', () => {
+  const path = () => `/api/payroll/${ids.membre}/2026-06`;
+  it('réserve la gestion aux RH', async () => {
+    for (const who of ['chef', 'membre']) {
+      expect((await as(who).get('/api/payroll?month=2026-06')).status).toBe(403);
+      expect((await as(who).get('/api/payroll/settings')).status).toBe(403);
+      expect((await as(who).put(`/api/payroll/salary/${ids.membre}`, { baseSalary: 9 })).status).toBe(403);
+    }
+  });
+  it('valide une fiche figée, téléchargeable par son seul destinataire', async () => {
+    expect((await as('admin').post(`${path()}/validate`)).status).toBe(400);
+    expect((await as('admin').put(`/api/payroll/salary/${ids.membre}`, { baseSalary: 2200 })).status).toBe(204);
+    const item = { employeeId: ids.membre, month: '2026-06', kind: 'prime', label: 'Objectifs', amount: 100 };
+    expect((await as('admin').post('/api/payroll/items', item)).status).toBe(201);
+    expect((await as('membre').get(`${path()}/pdf`)).status).toBe(404);
+    expect((await as('admin').post(`${path()}/validate`)).status).toBe(204);
+    expect((await as('admin').post(`${path()}/validate`)).status).toBe(409);
+    expect((await as('admin').post('/api/payroll/items', item)).status).toBe(409);
+
+    const before = (await as('admin').get(path())).body.payslip.net;
+    const settings = (await as('admin').get('/api/payroll/settings')).body;
+    settings.contributions[0].employeeRate = 20;
+    expect((await as('admin').put('/api/payroll/settings', settings)).status).toBe(204);
+    expect((await as('admin').get(path())).body.payslip.net).toBe(before);
+    expect((await as('admin').get(`/api/payroll/${ids.membre}/2026-05`)).body.payslip.contributions[0].amount).toBe(440);
+
+    expect((await as('membre').get('/api/payroll/me')).body).toEqual([{ month: '2026-06', net: before, currency: 'DT' }]);
+    const pdf = await as('membre').get(`${path()}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await as('chef').get(`${path()}/pdf`)).status).toBe(404);
+  });
+  it('refuse un barème incohérent', async () => {
+    const settings = (await as('admin').get('/api/payroll/settings')).body;
+    settings.tax.brackets = [{ upTo: 100, rate: 0 }];
+    expect((await as('admin').put('/api/payroll/settings', settings)).status).toBe(400);
   });
 });
 

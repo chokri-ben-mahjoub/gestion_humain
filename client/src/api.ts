@@ -29,6 +29,37 @@ export interface Entry {
 export interface DayPerson extends Entry {
   employeeId: string; employee: string; jobTitle: string; leave: LeaveType | null; canEdit: boolean;
 }
+export interface PayLine { label: string; detail?: string; amount: number }
+export interface Payslip {
+  month: string; currency: string; base: number; gross: number; net: number; employerCost: number;
+  earnings: PayLine[]; contributions: PayLine[]; taxes: PayLine[]; nonTaxable: PayLine[]; deductions: PayLine[];
+  employer: PayLine[];
+  counts: {
+    workedDays: number; absentDays: number; unpaidDays: number; lateDays: number;
+    overtimeHours: number; weekendHours: number; missingDays: number;
+  };
+}
+export interface PayRow {
+  employeeId: string; employee: string; jobTitle: string; validated: boolean; noSalary: boolean;
+  net: number; currency: string;
+}
+export interface PayItem {
+  id: string; month: string | null; kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean;
+}
+export interface PayDetail {
+  employee: { name: string }; payslip: Payslip; validated: boolean; noSalary: boolean;
+  items: PayItem[]; baseSalary: number | null;
+}
+export interface PayrollSettings {
+  company: { name: string; address: string; taxId: string; socialId: string };
+  currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;
+  overtimeMinMinutes: number; overtimeRate: number; weekendRate: number; lateDeduction: number;
+  contributions: { label: string; employeeRate: number; employerRate: number }[];
+  tax: {
+    professionalRate: number; professionalCap: number; headOfFamily: number; perChild: number;
+    maxChildren: number; solidarityRate: number; brackets: { upTo: number | null; rate: number }[];
+  };
+}
 export interface Dashboard {
   today: string; headcount: number; present: number; late: number; absent: number; onLeave: number;
   pendingLeaves: number; departments: { name: string; count: number }[];
@@ -93,4 +124,24 @@ export async function api<T>(path: string, body?: unknown, method?: string): Pro
     }
     throw error;
   }
+}
+
+/** Télécharge un fichier protégé ; rejoue une fois après rafraîchissement du jeton. */
+export async function download(path: string, filename: string): Promise<void> {
+  const get = () => fetch(`/api${path}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  }).catch(() => {
+    throw new ApiError(0, 'Serveur injoignable.');
+  });
+  let res = await get();
+  if (res.status === 401 && await refreshSession()) res = await get();
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data.message ?? 'Une erreur est survenue.');
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  link.click();
+  // Le navigateur lit l'adresse après le clic : on la libère un peu plus tard.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
