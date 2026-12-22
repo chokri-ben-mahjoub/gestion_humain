@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { Alert, Avatar, usePhotos } from './ui';
+import { t } from '../i18n';
 
 /** Recadre au carré et réduit l'image avant l'envoi. */
 async function shrink(file: File): Promise<string> {
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-    throw new Error('Image illisible. Choisissez une photo JPEG ou PNG.');
+    throw new Error(t('Image illisible. Choisissez une photo JPEG ou PNG.'));
   });
   const side = Math.min(image.width, image.height);
   const canvas = document.createElement('canvas');
@@ -31,11 +32,11 @@ export default function PhotoPicker({ id, name }: { id: string; name: string }) 
         <Avatar name={name} id={id} className="size-24 text-2xl" />
         <div className="flex flex-col items-start gap-2">
           <label className="btn-ghost focus-within:outline-2 focus-within:outline-brand">
-            {save.isPending ? 'Envoi…' : has ? 'Changer la photo' : 'Ajouter une photo'}
+            {save.isPending ? t('Envoi…') : has ? t('Changer la photo') : t('Ajouter une photo')}
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={save.isPending}
               onChange={(e) => { const file = e.target.files?.[0]; if (file) save.mutate(file); e.target.value = ''; }} />
           </label>
-          {has && <button type="button" className="cursor-pointer text-sm font-semibold text-muted underline" onClick={() => save.mutate(null)}>Retirer la photo</button>}
+          {has && <button type="button" className="cursor-pointer text-sm font-semibold text-muted underline" onClick={() => save.mutate(null)}>{t('Retirer la photo')}</button>}
         </div>
       </div>
       <Alert>{save.error?.message}</Alert>

@@ -6,6 +6,7 @@ import Icon from '../components/Icon';
 import PointageCard from '../components/PointageCard';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
 import { attendanceStatuses, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
+import { t } from '../i18n';
 
 const tone: Record<AttendanceStatus, Tone> = { present: 'good', retard: 'warn', teletravail: 'info', absent: 'bad' };
 
@@ -24,17 +25,17 @@ function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void
       <form className="space-y-4" onSubmit={submit}>
         <p className="text-muted first-letter:uppercase">{weekDate(person.day)}</p>
         <Alert>{save.error?.message}</Alert>
-        <label className="block"><span className="label">Statut</span>
+        <label className="block"><span className="label">{t('Statut')}</span>
           <select className="input" name="status" defaultValue={person.status ?? 'present'}>
             {Object.entries(attendanceStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block"><span className="label">Arrivée</span><input className="input" type="time" name="checkIn" defaultValue={person.checkIn ?? ''} /></label>
-          <label className="block"><span className="label">Départ</span><input className="input" type="time" name="checkOut" defaultValue={person.checkOut ?? ''} /></label>
+          <label className="block"><span className="label">{t('Arrivée')}</span><input className="input" type="time" name="checkIn" defaultValue={person.checkIn ?? ''} /></label>
+          <label className="block"><span className="label">{t('Départ')}</span><input className="input" type="time" name="checkOut" defaultValue={person.checkOut ?? ''} /></label>
         </div>
-        <label className="block"><span className="label">Note</span><input className="input" name="note" maxLength={300} defaultValue={person.note ?? ''} /></label>
-        <button className="btn-primary w-full" disabled={save.isPending}>Enregistrer</button>
+        <label className="block"><span className="label">{t('Note')}</span><input className="input" name="note" maxLength={300} defaultValue={person.note ?? ''} /></label>
+        <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
       </form>
     </Modal>
   );
@@ -47,22 +48,22 @@ function TeamSheet() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input className="input !w-auto" type="date" aria-label="Jour affiché" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        <input className="input !w-auto" type="date" aria-label={t('Jour affiché')} value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
         <span className="font-semibold text-muted first-letter:uppercase">{weekDate(day)}</span>
       </div>
-      <Loaded query={query}>{({ people }) => people.length === 0 ? <Empty>Personne à afficher pour ce jour.</Empty> : (
+      <Loaded query={query}>{({ people }) => people.length === 0 ? <Empty>{t('Personne à afficher pour ce jour.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">
           {people.map((p) => (
             <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
               <Avatar name={p.employee} id={p.employeeId} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{p.employee}</p>
-                <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} → ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>
+                <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} ${t('→')} ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>
               </div>
               {p.status ? <Badge tone={tone[p.status]}>{attendanceStatuses[p.status]}</Badge>
-                : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>Non saisi</Badge>}
+                : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>{t('Non saisi')}</Badge>}
               {p.canEdit && (
-                <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={`Saisir pour ${p.employee}`} onClick={() => setEdited(p)}><Icon name="edit" className="size-4" /></button>
+                <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Saisir pour {name}', { name: p.employee })} onClick={() => setEdited(p)}><Icon name="edit" className="size-4" /></button>
               )}
             </li>
           ))}
@@ -83,17 +84,17 @@ function MyMonth() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold first-letter:uppercase">{monthName(month)}</h2>
           <div className="flex gap-2">
-            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
-            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois suivant" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois précédent')} onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" className="size-5 rtl:rotate-180" /></button>
+            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois suivant')} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" className="size-5 rtl:rotate-180" /></button>
           </div>
         </div>
-        <Loaded query={query}>{({ days }) => days.length === 0 ? <p className="py-8 text-center text-muted">Aucune saisie ce mois-ci.</p> : (
+        <Loaded query={query}>{({ days }) => days.length === 0 ? <p className="py-8 text-center text-muted">{t('Aucune saisie ce mois-ci.')}</p> : (
           <ul className="mt-2 divide-y divide-line">
             {days.map((d) => (
               <li key={d.day} className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-bold first-letter:uppercase">{weekDate(d.day)}</p>
-                  <p className="text-sm text-muted">{d.checkIn ? `${d.checkIn} → ${d.checkOut ?? '…'}` : '—'}</p>
+                  <p className="text-sm text-muted">{d.checkIn ? `${d.checkIn} ${t('→')} ${d.checkOut ?? '…'}` : '—'}</p>
                 </div>
                 <Badge tone={tone[d.status!]}>{attendanceStatuses[d.status!]}</Badge>
               </li>
@@ -110,8 +111,8 @@ export default function Presences() {
   const [view, setView] = useState<'equipe' | 'moi'>(lead ? 'equipe' : 'moi');
   return (
     <>
-      <PageTitle title="Présences" subtitle="Présences, retards et absences">
-        {lead && <Segmented value={view} onChange={setView} options={[['equipe', 'Feuille du jour'], ['moi', 'Mon pointage']]} />}
+      <PageTitle title={t('Présences')} subtitle={t('Présences, retards et absences')}>
+        {lead && <Segmented value={view} onChange={setView} options={[['equipe', t('Feuille du jour')], ['moi', t('Mon pointage')]]} />}
       </PageTitle>
       {view === 'equipe' ? <TeamSheet /> : <MyMonth />}
     </>

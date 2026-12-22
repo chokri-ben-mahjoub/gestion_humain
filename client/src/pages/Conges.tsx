@@ -7,6 +7,7 @@ import Icon from '../components/Icon';
 import LeaveCard from '../components/LeaveCard';
 import LeaveForm from '../components/LeaveForm';
 import { Empty, Loaded, PageTitle, Segmented } from '../components/ui';
+import { t } from '../i18n';
 
 export default function Conges() {
   const lead = useAuth().user!.role !== 'employe';
@@ -19,16 +20,16 @@ export default function Conges() {
   });
   return (
     <>
-      <PageTitle title="Congés" subtitle={scope === 'equipe' ? 'Les demandes à suivre et à valider' : 'Mes demandes'}>
-        <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />Demander un congé</button>
+      <PageTitle title={t('Congés')} subtitle={scope === 'equipe' ? t('Les demandes à suivre et à valider') : t('Mes demandes')}>
+        <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />{t('Demander un congé')}</button>
       </PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
-        {lead && <Segmented value={scope} onChange={setScope} options={[['equipe', 'Équipe'], ['miennes', 'Mes demandes']]} />}
-        <Segmented value={status} onChange={setStatus} options={[['', 'Toutes'], ['en_attente', 'En attente']]} />
+        {lead && <Segmented value={scope} onChange={setScope} options={[['equipe', t('Équipe')], ['miennes', t('Mes demandes')]]} />}
+        <Segmented value={status} onChange={setStatus} options={[['', t('Toutes')], ['en_attente', t('En attente')]]} />
       </div>
       <div className={scope === 'miennes' ? 'grid items-start gap-4 lg:grid-cols-[20rem_1fr]' : ''}>
         {scope === 'miennes' && <BalanceCard />}
-        <Loaded query={query}>{(leaves) => leaves.length === 0 ? <Empty>Aucune demande.</Empty> : (
+        <Loaded query={query}>{(leaves) => leaves.length === 0 ? <Empty>{t('Aucune demande.')}</Empty> : (
           <ul className={`grid items-start gap-3 ${scope === 'equipe' ? 'xl:grid-cols-2' : ''}`}>
             {leaves.map((l) => <LeaveCard key={l.id} leave={l} mine={scope === 'miennes'} />)}
           </ul>

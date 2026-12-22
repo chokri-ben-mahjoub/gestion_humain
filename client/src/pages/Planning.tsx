@@ -4,6 +4,7 @@ import { api, type Leave } from '../api';
 import Icon from '../components/Icon';
 import { Empty, Loaded, PageTitle } from '../components/ui';
 import { leaveTypes, monthName, period, shiftMonth, today } from '../format';
+import { t } from '../i18n';
 
 export default function Planning() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
@@ -14,21 +15,21 @@ export default function Planning() {
 
   return (
     <>
-      <PageTitle title="Planning des absences" subtitle={monthName(month)}>
-        <button type="button" className="btn-ghost" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
-        <button type="button" className="btn-ghost" onClick={() => setMonth(today().slice(0, 7))}>Ce mois</button>
-        <button type="button" className="btn-ghost" aria-label="Mois suivant" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+      <PageTitle title={t('Planning des absences')} subtitle={monthName(month)}>
+        <button type="button" className="btn-ghost" aria-label={t('Mois précédent')} onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" className="size-5 rtl:rotate-180" /></button>
+        <button type="button" className="btn-ghost" onClick={() => setMonth(today().slice(0, 7))}>{t('Ce mois')}</button>
+        <button type="button" className="btn-ghost" aria-label={t('Mois suivant')} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" className="size-5 rtl:rotate-180" /></button>
       </PageTitle>
       <Loaded query={query}>{(leaves) => {
         const people = [...new Map(leaves.map((l) => [l.employeeId, l.employee]))];
-        if (!people.length) return <Empty>Aucune absence prévue ce mois-ci.</Empty>;
+        if (!people.length) return <Empty>{t('Aucune absence prévue ce mois-ci.')}</Empty>;
         return (
           <>
             <div className="card overflow-x-auto !p-0">
               <table className="w-full border-separate border-spacing-0 text-center text-xs">
                 <thead>
                   <tr>
-                    <th scope="col" className="sticky left-0 z-10 bg-surface p-3 text-left text-sm">Personne</th>
+                    <th scope="col" className="sticky start-0 z-10 bg-surface p-3 text-start text-sm">{t('Personne')}</th>
                     {days.map((d) => (
                       <th scope="col" key={d} className={`min-w-7 py-3 font-bold ${d === today() ? 'text-brand-strong underline' : 'text-muted'} ${weekend(d) ? 'bg-soft' : ''}`}>{Number(d.slice(8))}</th>
                     ))}
@@ -37,15 +38,15 @@ export default function Planning() {
                 <tbody>
                   {people.map(([id, name]) => (
                     <tr key={id}>
-                      <th scope="row" className="sticky left-0 z-10 max-w-32 truncate border-t border-line bg-surface p-3 text-left text-sm font-semibold sm:max-w-52">{name}</th>
+                      <th scope="row" className="sticky start-0 z-10 max-w-32 truncate border-t border-line bg-surface p-3 text-start text-sm font-semibold sm:max-w-52">{name}</th>
                       {days.map((d) => {
                         const leave = !weekend(d) && leaves.find((l) => l.employeeId === id && l.startDate <= d && d <= l.endDate);
                         return (
                           <td key={d} className={`border-t border-line px-px ${weekend(d) ? 'bg-soft' : ''}`}>
                             {leave && (
-                              <span title={`${name} : ${leaveTypes[leave.type]}, ${period(leave.startDate, leave.endDate)}${leave.status === 'en_attente' ? ' (en attente)' : ''}`}
+                              <span title={`${name} : ${leaveTypes[leave.type]}, ${period(leave.startDate, leave.endDate)}${leave.status === 'en_attente' ? ` ${t('(en attente)')}` : ''}`}
                                 className={`block h-6 rounded-md ${leave.status === 'approuve' ? 'bg-brand' : 'border-2 border-dashed border-amber-500 bg-amber-500/20'}`}>
-                                <span className="sr-only">{leave.status === 'approuve' ? 'Absent' : 'Demande en attente'}</span>
+                                <span className="sr-only">{leave.status === 'approuve' ? t('Absent') : t('Demande en attente')}</span>
                               </span>
                             )}
                           </td>
@@ -57,8 +58,8 @@ export default function Planning() {
               </table>
             </div>
             <div className="mt-3 flex gap-5 text-sm font-semibold text-muted">
-              <span className="flex items-center gap-2"><i className="size-4 rounded bg-brand" />Congé approuvé</span>
-              <span className="flex items-center gap-2"><i className="size-4 rounded border-2 border-dashed border-amber-500 bg-amber-500/20" />En attente</span>
+              <span className="flex items-center gap-2"><i className="size-4 rounded bg-brand" />{t('Congé approuvé')}</span>
+              <span className="flex items-center gap-2"><i className="size-4 rounded border-2 border-dashed border-amber-500 bg-amber-500/20" />{t('En attente')}</span>
             </div>
           </>
         );

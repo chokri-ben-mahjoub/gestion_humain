@@ -6,11 +6,12 @@ import Icon from '../components/Icon';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented } from '../components/ui';
 import { monthName, shiftMonth, today } from '../format';
+import { locale, t } from '../i18n';
 
 const money = (value: number, currency: string) =>
-  `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3 }).format(value)} ${currency}`;
+  `${new Intl.NumberFormat(locale, { minimumFractionDigits: 3 }).format(value)} ${currency}`;
 
-function PdfButton({ employeeId, month, label = 'PDF' }: { employeeId: string; month: string; label?: string }) {
+function PdfButton({ employeeId, month, label = t('PDF') }: { employeeId: string; month: string; label?: string }) {
   const get = useMutation({ mutationFn: () => download(`/payroll/${employeeId}/${month}/pdf`, `fiche-de-paie-${month}.pdf`) });
   return (
     <>
@@ -30,7 +31,7 @@ function Lines({ title, lines, currency, negative = false }: {
       <dl className="divide-y divide-line text-sm">
         {lines.map((l, i) => (
           <div key={i} className="flex justify-between gap-3 py-1.5">
-            <dt>{l.label}{l.detail && <span className="text-muted"> · {l.detail}</span>}</dt>
+            <dt>{t(l.label)}{l.detail && <span className="text-muted"> · {l.detail}</span>}</dt>
             <dd className="font-semibold whitespace-nowrap">{money(negative ? -l.amount : l.amount, currency)}</dd>
           </div>
         ))}
@@ -54,7 +55,7 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
         <div className="space-y-5">
           <p className="flex items-center gap-2 text-muted">
             <span className="first-letter:uppercase">{monthName(month)}</span>
-            <Badge tone={validated ? 'good' : 'warn'}>{validated ? 'Validée' : 'Brouillon'}</Badge>
+            <Badge tone={validated ? 'good' : 'warn'}>{validated ? t('Validée') : t('Brouillon')}</Badge>
           </p>
           <Alert>{action.error?.message}</Alert>
 
@@ -63,28 +64,28 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
             const value = new FormData(e.currentTarget).get('baseSalary');
             action.mutate({ path: `/payroll/salary/${row.employeeId}`, body: { baseSalary: value }, method: 'PUT' });
           }}>
-            <label className="block flex-1"><span className="label">Salaire de base mensuel ({p.currency})</span>
+            <label className="block flex-1"><span className="label">{t('Salaire de base mensuel ({currency})', { currency: p.currency })}</span>
               <input key={baseSalary} className="input" name="baseSalary" type="number" min="0" step="0.001" required defaultValue={baseSalary ?? ''} />
             </label>
-            <button className="btn-ghost" disabled={action.isPending}>Enregistrer</button>
+            <button className="btn-ghost" disabled={action.isPending}>{t('Enregistrer')}</button>
           </form>
-          {validated && <p className="text-sm text-muted">Cette fiche est figée : un changement ne s’appliquera qu’après annulation de la validation.</p>}
+          {validated && <p className="text-sm text-muted">{t('Cette fiche est figée : un changement ne s’appliquera qu’après annulation de la validation.')}</p>}
 
-          {noSalary ? <Empty>Saisissez le salaire de base pour calculer la paie.</Empty> : (
+          {noSalary ? <Empty>{t('Saisissez le salaire de base pour calculer la paie.')}</Empty> : (
             <>
               {!validated && p.counts.missingDays > 0 && (
                 <p className="rounded-2xl bg-amber-500/20 px-4 py-3 text-sm font-semibold">
-                  {p.counts.missingDays} jour(s) ouvré(s) sans saisie de présence : ils sont payés.
+                  {t('{n} jour(s) ouvré(s) sans saisie de présence : ils sont payés.', { n: p.counts.missingDays })}
                 </p>
               )}
-              <Lines title="Rémunération" lines={p.earnings} currency={p.currency} />
-              <Lines title="Cotisations salariales" lines={p.contributions} currency={p.currency} negative />
-              <Lines title="Impôts" lines={p.taxes} currency={p.currency} negative />
-              <Lines title="Primes non imposables" lines={p.nonTaxable} currency={p.currency} />
-              <Lines title="Retenues" lines={p.deductions} currency={p.currency} negative />
+              <Lines title={t('Rémunération')} lines={p.earnings} currency={p.currency} />
+              <Lines title={t('Cotisations salariales')} lines={p.contributions} currency={p.currency} negative />
+              <Lines title={t('Impôts')} lines={p.taxes} currency={p.currency} negative />
+              <Lines title={t('Primes non imposables')} lines={p.nonTaxable} currency={p.currency} />
+              <Lines title={t('Retenues')} lines={p.deductions} currency={p.currency} negative />
               <div className="rounded-2xl bg-forest px-4 py-3 text-white">
-                <p className="flex justify-between gap-3 text-lg font-extrabold"><span>Net à payer</span><span>{money(p.net, p.currency)}</span></p>
-                <p className="flex justify-between gap-3 text-sm text-white/70"><span>Brut {money(p.gross, p.currency)}</span><span>Coût employeur {money(p.employerCost, p.currency)}</span></p>
+                <p className="flex justify-between gap-3 text-lg font-extrabold"><span>{t('Net à payer')}</span><span>{money(p.net, p.currency)}</span></p>
+                <p className="flex justify-between gap-3 text-sm text-white/70"><span>{t('Brut')} {money(p.gross, p.currency)}</span><span>{t('Coût employeur')} {money(p.employerCost, p.currency)}</span></p>
               </div>
             </>
           )}
@@ -93,13 +94,13 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
 
           {!noSalary && (
             <div className="flex flex-wrap gap-2">
-              <PdfButton employeeId={row.employeeId} month={month} label="Télécharger le PDF" />
+              <PdfButton employeeId={row.employeeId} month={month} label={t('Télécharger le PDF')} />
               {validated ? (
                 <button type="button" className="btn-danger" disabled={action.isPending}
-                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'DELETE' })}>Annuler la validation</button>
+                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'DELETE' })}>{t('Annuler la validation')}</button>
               ) : (
                 <button type="button" className="btn-primary flex-1" disabled={action.isPending || month > today().slice(0, 7)}
-                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'POST' })}>Valider la fiche</button>
+                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'POST' })}>{t('Valider la fiche')}</button>
               )}
             </div>
           )}
@@ -116,17 +117,17 @@ function ItemsEditor({ items, month, employeeId, validated, action }: {
   const [kind, setKind] = useState<'prime' | 'retenue'>('prime');
   return (
     <section className="space-y-2 rounded-2xl border border-line p-3">
-      <h3 className="font-extrabold">Primes et retenues</h3>
+      <h3 className="font-extrabold">{t('Primes et retenues')}</h3>
       {items.map((item) => (
         <div key={item.id} className="flex items-center justify-between gap-2 text-sm">
           <span>
-            {item.label} <span className="text-muted">· {item.kind === 'prime' ? 'Prime' : 'Retenue'}
-              {item.month ? '' : ', chaque mois'}{item.kind === 'prime' && !item.taxable ? ', non imposable' : ''}</span>
+            {item.label} <span className="text-muted">· {item.kind === 'prime' ? t('Prime') : t('Retenue')}
+              {item.month ? '' : ` · ${t('Chaque mois')}`}{item.kind === 'prime' && !item.taxable ? ` · ${t('Non imposable')}` : ''}</span>
           </span>
           <span className="flex items-center gap-2 font-semibold whitespace-nowrap">
             {item.amount}
             {!(validated && item.month) && (
-              <button type="button" className="btn-ghost !min-h-9 !px-2" aria-label={`Supprimer ${item.label}`}
+              <button type="button" className="btn-ghost !min-h-9 !px-2" aria-label={t('Supprimer {name}', { name: item.label })}
                 onClick={() => action.mutate({ path: `/payroll/items/${item.id}`, method: 'DELETE' })}>
                 <Icon name="close" className="size-4" />
               </button>
@@ -144,17 +145,17 @@ function ItemsEditor({ items, month, employeeId, validated, action }: {
             month: data.get('recurring') ? null : month, taxable: !data.get('nonTaxable'),
           } }, { onSuccess: () => form.reset() });
         }}>
-          <select className="input" aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as 'prime' | 'retenue')}>
-            <option value="prime">Prime</option>
-            <option value="retenue">Retenue</option>
+          <select className="input" aria-label={t('Type')} value={kind} onChange={(e) => setKind(e.target.value as 'prime' | 'retenue')}>
+            <option value="prime">{t('Prime')}</option>
+            <option value="retenue">{t('Retenue')}</option>
           </select>
-          <input className="input" name="label" aria-label="Libellé" placeholder="Libellé" minLength={2} maxLength={80} required />
-          <input className="input" name="amount" aria-label="Montant" placeholder="Montant" type="number" min="0.001" step="0.001" required />
+          <input className="input" name="label" aria-label={t('Libellé')} placeholder={t('Libellé')} minLength={2} maxLength={80} required />
+          <input className="input" name="amount" aria-label={t('Montant')} placeholder={t('Montant')} type="number" min="0.001" step="0.001" required />
           <div className="flex flex-wrap items-center gap-x-4 text-sm">
-            <label className="flex items-center gap-1.5"><input type="checkbox" name="recurring" />Chaque mois</label>
-            {kind === 'prime' && <label className="flex items-center gap-1.5"><input type="checkbox" name="nonTaxable" />Non imposable</label>}
+            <label className="flex items-center gap-1.5"><input type="checkbox" name="recurring" />{t('Chaque mois')}</label>
+            {kind === 'prime' && <label className="flex items-center gap-1.5"><input type="checkbox" name="nonTaxable" />{t('Non imposable')}</label>}
           </div>
-          <button className="btn-ghost sm:col-span-2" disabled={action.isPending}><Icon name="plus" className="size-4" />Ajouter</button>
+          <button className="btn-ghost sm:col-span-2" disabled={action.isPending}><Icon name="plus" className="size-4" />{t('Ajouter')}</button>
         </form>
       )}
     </section>
@@ -168,11 +169,11 @@ function MonthSheet() {
   return (
     <>
       <div className="mb-4 flex items-center gap-2">
-        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
+        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois précédent')} onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
         <span className="min-w-36 text-center font-extrabold first-letter:uppercase">{monthName(month)}</span>
-        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois suivant" disabled={month >= today().slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois suivant')} disabled={month >= today().slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
       </div>
-      <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>Personne à payer ce mois-là.</Empty> : (
+      <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>{t('Personne à payer ce mois-là.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">
           {rows.map((r) => (
             <li key={r.employeeId}>
@@ -184,7 +185,7 @@ function MonthSheet() {
                 </span>
                 {!r.noSalary && <span className="font-bold whitespace-nowrap">{money(r.net, r.currency)}</span>}
                 <Badge tone={r.validated ? 'good' : r.noSalary ? 'neutral' : 'warn'}>
-                  {r.validated ? 'Validée' : r.noSalary ? 'Salaire à définir' : 'Brouillon'}
+                  {r.validated ? t('Validée') : r.noSalary ? t('Salaire à définir') : t('Brouillon')}
                 </Badge>
               </button>
             </li>
@@ -203,15 +204,15 @@ function MyPayslips() {
     queryFn: () => api<{ month: string; net: number; currency: string }[]>('/payroll/me'),
   });
   return (
-    <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>Aucune fiche de paie disponible pour le moment.</Empty> : (
+    <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>{t('Aucune fiche de paie disponible pour le moment.')}</Empty> : (
       <ul className="card divide-y divide-line !py-1">
         {rows.map((r) => (
           <li key={r.month} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div>
               <p className="font-bold first-letter:uppercase">{monthName(r.month)}</p>
-              <p className="text-sm text-muted">Net : {money(r.net, r.currency)}</p>
+              <p className="text-sm text-muted">{t('Net')} : {money(r.net, r.currency)}</p>
             </div>
-            <PdfButton employeeId={user!.id} month={r.month} label="Télécharger" />
+            <PdfButton employeeId={user!.id} month={r.month} label={t('Télécharger')} />
           </li>
         ))}
       </ul>
@@ -224,8 +225,8 @@ export default function Paie() {
   const [view, setView] = useState<'mois' | 'moi' | 'parametres'>(admin ? 'mois' : 'moi');
   return (
     <>
-      <PageTitle title="Paie" subtitle={admin ? 'Salaires, fiches de paie et taux' : 'Mes fiches de paie'}>
-        {admin && <Segmented value={view} onChange={setView} options={[['mois', 'Paie du mois'], ['moi', 'Mes fiches'], ['parametres', 'Paramètres']]} />}
+      <PageTitle title={t('Paie')} subtitle={admin ? t('Salaires, fiches de paie et taux') : t('Mes fiches de paie')}>
+        {admin && <Segmented value={view} onChange={setView} options={[['mois', t('Paie du mois')], ['moi', t('Mes fiches')], ['parametres', t('Paramètres')]]} />}
       </PageTitle>
       {view === 'mois' ? <MonthSheet /> : view === 'moi' ? <MyPayslips /> : <PayrollSettingsForm />}
     </>

@@ -7,20 +7,21 @@ import Documents from './Documents';
 import PhotoPicker from './PhotoPicker';
 import ProfileFields from './ProfileFields';
 import { Alert, Modal } from './ui';
+import { t } from '../i18n';
 
 /** Affiche une seule fois le mot de passe provisoire à transmettre. */
 export function TemporaryPassword({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Modal title="Mot de passe provisoire" onClose={onClose}>
-      <p className="text-muted">Transmettez ces identifiants à la personne. Ce mot de passe ne sera plus affiché.</p>
+    <Modal title={t('Mot de passe provisoire')} onClose={onClose}>
+      <p className="text-muted">{t('Transmettez ces identifiants à la personne. Ce mot de passe ne sera plus affiché.')}</p>
       <div className="my-4 rounded-2xl bg-soft p-4">
         <p className="text-sm font-semibold break-all">{email}</p>
         <p className="mt-1 font-mono text-2xl font-bold break-all select-all">{password}</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn-ghost" onClick={() => navigator.clipboard.writeText(password).then(() => setCopied(true))}>{copied ? 'Copié' : 'Copier'}</button>
-        <button type="button" className="btn-primary" onClick={onClose}>Terminé</button>
+        <button type="button" className="btn-ghost" onClick={() => navigator.clipboard.writeText(password).then(() => setCopied(true))}>{copied ? t('Copié') : t('Copier')}</button>
+        <button type="button" className="btn-primary" onClick={onClose}>{t('Terminé')}</button>
       </div>
     </Modal>
   );
@@ -72,80 +73,80 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
   );
 
   return (
-    <Modal title={employee ? 'Modifier la fiche' : 'Nouvel employé'} onClose={onClose}>
+    <Modal title={employee ? t('Modifier la fiche') : t('Nouvel employé')} onClose={onClose}>
       {employee
         ? <div className="mb-5"><PhotoPicker id={employee.id} name={`${employee.firstName} ${employee.lastName}`} /></div>
-        : <p className="mb-4 text-sm text-muted">La photo s’ajoute après la création, avec le crayon de la fiche.</p>}
+        : <p className="mb-4 text-sm text-muted">{t('La photo s’ajoute après la création, avec le crayon de la fiche.')}</p>}
       <form className="space-y-4" onSubmit={submit}>
         <Alert>{save.error?.message ?? reset.error?.message ?? addDepartment.error?.message}</Alert>
         <div className="grid gap-3 sm:grid-cols-2">
-          {field('firstName', 'Prénom')}
-          {field('lastName', 'Nom')}
-          {field('email', 'E-mail', 'email')}
-          {field('phone', 'Téléphone', 'tel', false)}
-          {field('jobTitle', 'Poste')}
-          {field('hireDate', 'Date d’embauche', 'date')}
-          <label className="block"><span className="label">Service</span>
+          {field('firstName', t('Prénom'))}
+          {field('lastName', t('Nom'))}
+          {field('email', t('E-mail'), 'email')}
+          {field('phone', t('Téléphone'), 'tel', false)}
+          {field('jobTitle', t('Poste'))}
+          {field('hireDate', t('Date d’embauche'), 'date')}
+          <label className="block"><span className="label">{t('Service')}</span>
             <select className="input" name="departmentId" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-              <option value="">Sans service</option>
+              <option value="">{t('Sans service')}</option>
               {departments.data.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </label>
-          <div><span className="label">Ajouter un service</span>
+          <div><span className="label">{t('Ajouter un service')}</span>
             <div className="flex gap-2">
-              <input className="input" aria-label="Nom du nouveau service" value={newDepartment} onChange={(e) => setNewDepartment(e.target.value)} />
-              <button type="button" className="btn-ghost" disabled={newDepartment.trim().length < 2} onClick={() => addDepartment.mutate()}>Ajouter</button>
+              <input className="input" aria-label={t('Nom du nouveau service')} value={newDepartment} onChange={(e) => setNewDepartment(e.target.value)} />
+              <button type="button" className="btn-ghost" disabled={newDepartment.trim().length < 2} onClick={() => addDepartment.mutate()}>{t('Ajouter')}</button>
             </div>
           </div>
-          <label className="block"><span className="label">Responsable</span>
+          <label className="block"><span className="label">{t('Responsable')}</span>
             <select className="input" name="managerId" defaultValue={employee?.managerId ?? ''}>
-              <option value="">Aucun</option>
+              <option value="">{t('Aucun')}</option>
               {managers.data.filter((m) => m.id !== employee?.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">Rôle</span>
+          <label className="block"><span className="label">{t('Rôle')}</span>
             <select className="input" name="role" defaultValue={employee?.role ?? 'employe'}>
               {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">Contrat</span>
+          <label className="block"><span className="label">{t('Contrat')}</span>
             <select className="input" name="contract" defaultValue={employee?.contract ?? 'cdi'}>
               {Object.entries(contracts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">Jours de congé par an</span>
+          <label className="block"><span className="label">{t('Jours de congé par an')}</span>
             <input className="input" name="annualLeaveDays" type="number" min={0} max={60} required defaultValue={employee?.annualLeaveDays ?? 24} />
           </label>
         </div>
-        <label className="block"><span className="label">Salaire mensuel brut (TND)</span>
+        <label className="block"><span className="label">{t('Salaire mensuel brut (TND)')}</span>
           <input className="input" name="salary" type="number" min={0} step="0.001" inputMode="decimal" defaultValue={employee?.salary ?? ''} />
         </label>
-        <h3 className="pt-2 text-lg font-extrabold">Informations personnelles</h3>
+        <h3 className="pt-2 text-lg font-extrabold">{t('Informations personnelles')}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <ProfileFields employee={employee} />
-          <label className="block"><span className="label">N° CIN</span>
+          <label className="block"><span className="label">{t('N° CIN')}</span>
             <input className="input" name="nationalId" maxLength={300} defaultValue={employee?.nationalId ?? ''} />
           </label>
-          <label className="block"><span className="label">N° CNSS</span>
+          <label className="block"><span className="label">{t('N° CNSS')}</span>
             <input className="input" name="socialSecurity" maxLength={300} defaultValue={employee?.socialSecurity ?? ''} />
           </label>
         </div>
         {employee && (
           <label className="flex items-center gap-3 rounded-2xl bg-soft p-3 font-semibold">
-            <input type="checkbox" name="isActive" className="size-5 accent-brand" defaultChecked={employee.isActive} />Compte actif
+            <input type="checkbox" name="isActive" className="size-5 accent-brand" defaultChecked={employee.isActive} />{t('Compte actif')}
           </label>
         )}
-        <button className="btn-primary w-full" disabled={save.isPending}>{employee ? 'Enregistrer' : 'Créer l’employé'}</button>
+        <button className="btn-primary w-full" disabled={save.isPending}>{employee ? t('Enregistrer') : t('Créer l’employé')}</button>
         {employee && employee.id !== user!.id && (
           <button type="button" className="btn-ghost w-full" disabled={reset.isPending}
             onClick={() => reset.mutate(undefined, { onSuccess: (r) => setSecret({ email: employee.email, password: r.temporaryPassword }) })}>
-            Réinitialiser le mot de passe
+            {t('Réinitialiser le mot de passe')}
           </button>
         )}
       </form>
       {employee && (
         <section className="mt-6 border-t border-line pt-4">
-          <h3 className="mb-3 text-lg font-extrabold">Documents joints</h3>
+          <h3 className="mb-3 text-lg font-extrabold">{t('Documents joints')}</h3>
           <Documents employeeId={employee.id} />
         </section>
       )}

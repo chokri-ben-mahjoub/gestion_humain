@@ -4,6 +4,7 @@ import { api, type Leave } from '../api';
 import { leaveStatuses, leaveTypes, period } from '../format';
 import Icon from './Icon';
 import { Alert, Avatar, Badge, type Tone } from './ui';
+import { t } from '../i18n';
 
 const tone: Record<Leave['status'], Tone> = { en_attente: 'warn', approuve: 'good', refuse: 'bad', annule: 'neutral' };
 
@@ -23,28 +24,28 @@ export default function LeaveCard({ leave, mine }: { leave: Leave; mine?: boolea
             <p className="font-extrabold">{mine ? leaveTypes[leave.type] : leave.employee}</p>
             <Badge tone={tone[leave.status]}>{leaveStatuses[leave.status]}</Badge>
           </div>
-          <p className="text-sm text-muted">{!mine && `${leaveTypes[leave.type]} · `}{period(leave.startDate, leave.endDate)} · <b className="text-ink">{leave.days} j</b></p>
+          <p className="text-sm text-muted">{!mine && `${leaveTypes[leave.type]} · `}{period(leave.startDate, leave.endDate)} · <b className="text-ink">{t('{n} j', { n: leave.days })}</b></p>
           {leave.reason && <p className="mt-2 text-sm">{leave.reason}</p>}
           {leave.decidedBy && (
-            <p className="mt-2 text-sm text-muted">Traité par {leave.decidedBy}{leave.decisionComment && ` : « ${leave.decisionComment} »`}</p>
+            <p className="mt-2 text-sm text-muted">{t('Traité par {name}', { name: leave.decidedBy })}{leave.decisionComment && ` : « ${leave.decisionComment} »`}</p>
           )}
         </div>
       </div>
       <Alert>{act.error?.message}</Alert>
       {leave.canDecide && (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input className="input flex-1" placeholder="Commentaire (facultatif)" aria-label="Commentaire" value={comment} maxLength={300} onChange={(e) => setComment(e.target.value)} />
+          <input className="input flex-1" placeholder={t('Commentaire (facultatif)')} aria-label={t('Commentaire')} value={comment} maxLength={300} onChange={(e) => setComment(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-danger" disabled={act.isPending}
-              onClick={() => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } })}><Icon name="close" className="size-4" />Refuser</button>
+              onClick={() => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
             <button type="button" className="btn-primary" disabled={act.isPending}
-              onClick={() => act.mutate({ path: 'decision', body: { decision: 'approuve', comment } })}><Icon name="check" className="size-4" />Valider</button>
+              onClick={() => act.mutate({ path: 'decision', body: { decision: 'approuve', comment } })}><Icon name="check" className="size-4" />{t('Valider')}</button>
           </div>
         </div>
       )}
       {mine && leave.status === 'en_attente' && (
         <button type="button" className="btn-ghost mt-3" disabled={act.isPending}
-          onClick={() => act.mutate({ path: 'cancel', body: {} })}>Annuler la demande</button>
+          onClick={() => act.mutate({ path: 'cancel', body: {} })}>{t('Annuler la demande')}</button>
       )}
     </li>
   );

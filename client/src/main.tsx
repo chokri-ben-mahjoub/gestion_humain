@@ -1,4 +1,5 @@
 import '@fontsource-variable/figtree';
+import '@fontsource-variable/noto-sans-arabic';
 import '@fontsource-variable/bricolage-grotesque';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
@@ -7,6 +8,7 @@ import { BrowserRouter } from 'react-router';
 import App from './App';
 import { AuthProvider } from './auth';
 import './index.css';
+import './i18n';
 import { applyTheme } from './theme';
 
 applyTheme();

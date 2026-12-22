@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", sans-serif;
+  --font-sans: "Figtree Variable", "Noto Sans Arabic Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", "Noto Sans Arabic Variable", sans-serif;
   --color-canvas: #f5f3ee;
   --color-surface: #ffffff;
   --color-ink: #13231f;
@@ -35,6 +35,8 @@
 
 body { @apply bg-canvas text-ink font-sans antialiased; }
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+/* L'interlettrage détacherait les lettres arabes. */
+html[lang="ar"] :is(h1, h2, h3) { letter-spacing: normal; line-height: 1.35; }
 
 @utility btn { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50; }
 
