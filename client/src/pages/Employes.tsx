@@ -45,7 +45,7 @@ export default function Employes() {
             return (
               <li key={e.id} className="card flex flex-col">
                 <div className="flex items-start gap-3">
-                  <Avatar name={name} className="size-12" />
+                  <Avatar name={name} id={e.id} className="size-14" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-extrabold">{name}</p>
                     <p className="truncate text-sm text-muted">{e.jobTitle}</p>

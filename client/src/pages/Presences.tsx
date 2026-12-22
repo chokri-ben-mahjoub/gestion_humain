@@ -54,7 +54,7 @@ function TeamSheet() {
         <ul className="card divide-y divide-line !py-1">
           {people.map((p) => (
             <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-              <Avatar name={p.employee} />
+              <Avatar name={p.employee} id={p.employeeId} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{p.employee}</p>
                 <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} → ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>

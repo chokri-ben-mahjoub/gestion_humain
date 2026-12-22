@@ -2,6 +2,7 @@ import type { AttendanceStatus, LeaveStatus, LeaveType, Role } from './api';
 
 export const roles: Record<Role, string> = { admin_rh: 'Administrateur RH', manager: 'Manager', employe: 'Employé' };
 export const contracts = { cdi: 'CDI', cdd: 'CDD', stage: 'Stage', freelance: 'Freelance' } as const;
+export const maritalStatuses = { celibataire: 'Célibataire', marie: 'Marié(e)', divorce: 'Divorcé(e)', veuf: 'Veuf / veuve' } as const;
 export const leaveTypes: Record<LeaveType, string> = {
   conge_paye: 'Congé payé', maladie: 'Maladie', sans_solde: 'Sans solde', exceptionnel: 'Exceptionnel',
 };

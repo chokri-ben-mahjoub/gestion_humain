@@ -17,7 +17,7 @@ export default function LeaveCard({ leave, mine }: { leave: Leave; mine?: boolea
   return (
     <li className="card">
       <div className="flex items-start gap-3">
-        {!mine && <Avatar name={leave.employee} />}
+        {!mine && <Avatar name={leave.employee} id={leave.employeeId} />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-extrabold">{mine ? leaveTypes[leave.type] : leave.employee}</p>

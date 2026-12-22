@@ -50,7 +50,7 @@ export function dashboardRouter(pool: pg.Pool): Router {
         [account.id, account.role === 'admin_rh' && !account.managerId],
       ),
       pool.query(
-        `SELECT e.first_name || ' ' || e.last_name AS employee, l.type, l.start_date AS "startDate",
+        `SELECT e.id AS "employeeId", e.first_name || ' ' || e.last_name AS employee, l.type, l.start_date AS "startDate",
                 l.end_date AS "endDate"
            FROM leave_requests l JOIN employees e ON e.id = l.employee_id
           WHERE ${scope} AND l.status = 'approuve' AND l.end_date >= $2 AND l.start_date <= $2::date + 14

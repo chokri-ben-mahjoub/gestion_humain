@@ -140,6 +140,26 @@ describe('présences', () => {
   });
 });
 
+describe('profil et photo', () => {
+  const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  it('chacun modifie son profil et sa photo, pas ceux des autres', async () => {
+    expect((await as('membre').put('/api/employees/me/profile', { address: 'Tunis', children: 2 })).status).toBe(204);
+    expect((await as('membre').put(`/api/employees/${ids.membre}/photo`, { photo })).status).toBe(204);
+    expect((await as('membre').put(`/api/employees/${ids.autre}/photo`, { photo })).status).toBe(403);
+    expect((await as('membre').put(`/api/employees/${ids.membre}/photo`,
+      { photo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
+    expect(Object.keys((await as('chef').get('/api/employees/photos')).body)).toEqual([ids.membre]);
+    expect((await as('autre').get('/api/employees/photos')).body).toEqual({});
+  });
+  it('cache les données personnelles au manager', async () => {
+    expect((await as('membre').get(`/api/employees/${ids.membre}`)).body.address).toBe('Tunis');
+    expect((await as('admin').get(`/api/employees/${ids.membre}`)).body.children).toBe(2);
+    const seen = await as('chef').get(`/api/employees/${ids.membre}`);
+    expect(seen.body.email).toBe('membre@test.fr');
+    expect(seen.body).not.toHaveProperty('address');
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

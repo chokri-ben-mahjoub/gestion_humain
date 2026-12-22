@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { requireAuth, visible } from '../auth.js';
+import { requireAuth, visible, type Account } from '../auth.js';
 import { HttpError } from '../errors.js';
 import { transaction } from '../db/pool.js';
 import { email, isoDate, optionalId, optionalText, personName, uuid } from '../validation.js';
@@ -21,15 +21,48 @@ const schema = z.object({
   hireDate: isoDate,
   annualLeaveDays: z.coerce.number().int().min(0).max(60, 'Solde annuel : 60 jours au maximum.'),
   isActive: z.boolean().default(true),
+  birthDate: z.union([isoDate, z.literal('')]).nullish().transform((v) => v || null),
+  address: optionalText,
+  nationalId: optionalText,
+  socialSecurity: optionalText,
+  maritalStatus: z.enum(['celibataire', 'marie', 'divorce', 'veuf', ''], 'Situation familiale invalide.')
+    .nullish().transform((v) => v || null),
+  children: z.coerce.number().int().min(0).max(30).default(0),
+  emergencyName: optionalText,
+  emergencyPhone: optionalText,
 });
+
+/** Ce qu'une personne peut modifier elle-même sur sa fiche. */
+const selfSchema = schema.pick({
+  phone: true, address: true, birthDate: true, maritalStatus: true, children: true,
+  emergencyName: true, emergencyPhone: true,
+});
+
+const photoSchema = z.object({
+  photo: z.string().max(90_000, 'Photo trop lourde.')
+    .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/, 'Format d’image non accepté.')
+    .nullable(),
+});
+
+/** Données personnelles : réservées aux RH et à la personne concernée. */
+const PRIVATE = ['birthDate', 'address', 'nationalId', 'socialSecurity', 'maritalStatus', 'children',
+  'emergencyName', 'emergencyPhone'];
 
 const FIELDS = `e.id, e.matricule, e.first_name AS "firstName", e.last_name AS "lastName", e.email, e.phone,
   e.job_title AS "jobTitle", e.department_id AS "departmentId", d.name AS department,
   e.manager_id AS "managerId", m.first_name || ' ' || m.last_name AS manager,
-  e.role, e.contract, e.hire_date AS "hireDate", e.annual_leave_days AS "annualLeaveDays", e.is_active AS "isActive"`;
+  e.role, e.contract, e.hire_date AS "hireDate", e.annual_leave_days AS "annualLeaveDays", e.is_active AS "isActive",
+  e.birth_date AS "birthDate", e.address, e.national_id AS "nationalId", e.social_security AS "socialSecurity",
+  e.marital_status AS "maritalStatus", e.children, e.emergency_name AS "emergencyName",
+  e.emergency_phone AS "emergencyPhone"`;
 const FROM = `FROM employees e
   LEFT JOIN departments d ON d.id = e.department_id
   LEFT JOIN employees m ON m.id = e.manager_id`;
+
+function redact(account: Account, row: Record<string, unknown>) {
+  if (account.role === 'admin_rh' || row.id === account.id) return row;
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !PRIVATE.includes(key)));
+}
 
 /** Mot de passe provisoire sans caractères ambigus. */
 function temporaryPassword(): string {
@@ -62,7 +95,35 @@ export function employeesRouter(pool: pg.Pool): Router {
     const { rows } = await pool.query(
       `SELECT ${FIELDS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY e.last_name, e.first_name`, params,
     );
-    res.json(rows);
+    res.json(rows.map((row) => redact(req.account!, row)));
+  });
+
+  /** Photos des personnes visibles, chargées une seule fois par l'interface. */
+  router.get('/photos', requireAuth(pool), async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT e.id, e.photo FROM employees e WHERE e.photo IS NOT NULL AND ${visible(req.account!, 1)}`,
+      [req.account!.id],
+    );
+    res.json(Object.fromEntries(rows.map((r) => [r.id, r.photo])));
+  });
+
+  router.put('/me/profile', requireAuth(pool), async (req, res) => {
+    const d = selfSchema.parse(req.body);
+    await pool.query(
+      `UPDATE employees SET phone = $2, address = $3, birth_date = $4, marital_status = $5, children = $6,
+              emergency_name = $7, emergency_phone = $8 WHERE id = $1`,
+      [req.account!.id, d.phone, d.address, d.birthDate, d.maritalStatus, d.children, d.emergencyName, d.emergencyPhone],
+    );
+    res.status(204).end();
+  });
+
+  router.put('/:id/photo', requireAuth(pool), async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    if (req.account!.role !== 'admin_rh' && id !== req.account!.id) throw new HttpError(403, 'Accès non autorisé.');
+    const { photo } = photoSchema.parse(req.body);
+    const { rowCount } = await pool.query('UPDATE employees SET photo = $2 WHERE id = $1', [id, photo]);
+    if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
+    res.status(204).end();
   });
 
   /** Personnes pouvant être désignées comme responsable. */
@@ -80,12 +141,13 @@ export function employeesRouter(pool: pg.Pool): Router {
       [req.account!.id, uuid.parse(req.params.id)],
     );
     if (!rows[0]) throw new HttpError(404, 'Employé introuvable.');
-    res.json(rows[0]);
+    res.json(redact(req.account!, rows[0]));
   });
 
   const values = (d: z.infer<typeof schema>) => [
     d.firstName, d.lastName, d.email.toLowerCase(), d.phone, d.jobTitle, d.departmentId, d.managerId,
-    d.role, d.contract, d.hireDate, d.annualLeaveDays, d.isActive,
+    d.role, d.contract, d.hireDate, d.annualLeaveDays, d.isActive, d.birthDate, d.address, d.nationalId,
+    d.socialSecurity, d.maritalStatus, d.children, d.emergencyName, d.emergencyPhone,
   ];
 
   async function checkManager(client: pg.PoolClient, managerId: string | null, selfId?: string) {
@@ -119,8 +181,11 @@ export function employeesRouter(pool: pg.Pool): Router {
       await checkManager(client, data.managerId);
       const { rows } = await client.query(
         `INSERT INTO employees (first_name, last_name, email, phone, job_title, department_id, manager_id,
-                                role, contract, hire_date, annual_leave_days, is_active, password_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+                                role, contract, hire_date, annual_leave_days, is_active, birth_date, address,
+                                national_id, social_security, marital_status, children, emergency_name,
+                                emergency_phone, password_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+         RETURNING id`,
         [...values(data), hash],
       );
       return rows[0].id as string;
@@ -140,7 +205,9 @@ export function employeesRouter(pool: pg.Pool): Router {
       const { rowCount } = await client.query(
         `UPDATE employees SET first_name = $1, last_name = $2, email = $3, phone = $4, job_title = $5,
                 department_id = $6, manager_id = $7, role = $8, contract = $9, hire_date = $10,
-                annual_leave_days = $11, is_active = $12 WHERE id = $13`,
+                annual_leave_days = $11, is_active = $12, birth_date = $13, address = $14, national_id = $15,
+                social_security = $16, marital_status = $17, children = $18, emergency_name = $19,
+                emergency_phone = $20 WHERE id = $21`,
         [...values(data), id],
       );
       if (!rowCount) throw new HttpError(404, 'Employé introuvable.');

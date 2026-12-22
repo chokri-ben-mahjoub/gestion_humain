@@ -9,6 +9,9 @@ export interface Employee {
   jobTitle: string; departmentId: string | null; department: string | null; managerId: string | null;
   manager: string | null; role: Role; contract: 'cdi' | 'cdd' | 'stage' | 'freelance'; hireDate: string;
   annualLeaveDays: number; isActive: boolean;
+  birthDate?: string | null; address?: string | null; nationalId?: string | null; socialSecurity?: string | null;
+  maritalStatus?: 'celibataire' | 'marie' | 'divorce' | 'veuf' | null; children?: number;
+  emergencyName?: string | null; emergencyPhone?: string | null;
 }
 export interface Department { id: string; name: string; headcount: number }
 export type LeaveType = 'conge_paye' | 'maladie' | 'sans_solde' | 'exceptionnel';
@@ -30,7 +33,7 @@ export interface Dashboard {
   today: string; headcount: number; present: number; late: number; absent: number; onLeave: number;
   pendingLeaves: number; departments: { name: string; count: number }[];
   trend: { day: string; present: number; absent: number }[];
-  upcoming: { employee: string; type: LeaveType; startDate: string; endDate: string }[];
+  upcoming: { employeeId: string; employee: string; type: LeaveType; startDate: string; endDate: string }[];
 }
 
 export class ApiError extends Error {

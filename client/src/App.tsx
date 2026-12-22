@@ -67,7 +67,7 @@ function Shell({ user }: { user: User }) {
         </nav>
         <div className="mt-auto rounded-2xl bg-white/8 p-3">
           <Link to="/compte" className="flex items-center gap-3">
-            <Avatar name={name} className="size-10 !bg-lime !text-sm !text-forest" />
+            <Avatar name={name} id={user.id} className="size-10 !bg-lime !text-sm !text-forest" />
             <span className="min-w-0 text-sm">
               <span className="block truncate font-bold">{name}</span>
               <span className="block truncate text-white/65">{roles[user.role]}</span>
@@ -86,7 +86,7 @@ function Shell({ user }: { user: User }) {
         <Logo />
         <div className="flex items-center gap-2">
           <ThemeButton className="btn-ghost !min-h-10 !px-2.5" />
-          <Link to="/compte" aria-label="Mon compte"><Avatar name={name} /></Link>
+          <Link to="/compte" aria-label="Mon compte"><Avatar name={name} id={user.id} /></Link>
         </div>
       </header>
 

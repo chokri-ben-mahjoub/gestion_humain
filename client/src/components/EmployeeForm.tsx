@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { api, type Department, type Employee } from '../api';
 import { useAuth } from '../auth';
 import { contracts, roles, today } from '../format';
+import PhotoPicker from './PhotoPicker';
+import ProfileFields from './ProfileFields';
 import { Alert, Modal } from './ui';
 
 /** Affiche une seule fois le mot de passe provisoire à transmettre. */
@@ -70,6 +72,9 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
 
   return (
     <Modal title={employee ? 'Modifier la fiche' : 'Nouvel employé'} onClose={onClose}>
+      {employee
+        ? <div className="mb-5"><PhotoPicker id={employee.id} name={`${employee.firstName} ${employee.lastName}`} /></div>
+        : <p className="mb-4 text-sm text-muted">La photo s’ajoute après la création, avec le crayon de la fiche.</p>}
       <form className="space-y-4" onSubmit={submit}>
         <Alert>{save.error?.message ?? reset.error?.message ?? addDepartment.error?.message}</Alert>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -109,6 +114,16 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
           </label>
           <label className="block"><span className="label">Jours de congé par an</span>
             <input className="input" name="annualLeaveDays" type="number" min={0} max={60} required defaultValue={employee?.annualLeaveDays ?? 24} />
+          </label>
+        </div>
+        <h3 className="pt-2 text-lg font-extrabold">Informations personnelles</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ProfileFields employee={employee} />
+          <label className="block"><span className="label">N° CIN</span>
+            <input className="input" name="nationalId" maxLength={300} defaultValue={employee?.nationalId ?? ''} />
+          </label>
+          <label className="block"><span className="label">N° CNSS</span>
+            <input className="input" name="socialSecurity" maxLength={300} defaultValue={employee?.socialSecurity ?? ''} />
           </label>
         </div>
         {employee && (

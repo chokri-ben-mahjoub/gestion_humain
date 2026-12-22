@@ -92,7 +92,7 @@ export default function TableauDeBord() {
                   <ul className="grid gap-3 sm:grid-cols-2">
                     {d.upcoming.map((l) => (
                       <li key={`${l.employee}${l.startDate}`} className="flex items-center gap-3 rounded-2xl bg-soft p-3">
-                        <Avatar name={l.employee} />
+                        <Avatar name={l.employee} id={l.employeeId} />
                         <span className="min-w-0 text-sm">
                           <span className="block truncate font-bold">{l.employee}</span>
                           <span className="block text-muted">{leaveTypes[l.type]} · {period(l.startDate, l.endDate)}</span>

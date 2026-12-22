@@ -1,8 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Employee } from '../api';
 import { useAuth } from '../auth';
-import { Alert, Avatar, Loaded, PageTitle } from '../components/ui';
-import { contracts, fullDate, roles } from '../format';
+import PhotoPicker from '../components/PhotoPicker';
+import ProfileFields from '../components/ProfileFields';
+import { Alert, Loaded, PageTitle } from '../components/ui';
+import { contracts, fullDate, maritalStatuses, roles } from '../format';
 
 export function PasswordForm() {
   const { changePassword } = useAuth();
@@ -30,26 +32,48 @@ export function PasswordForm() {
   );
 }
 
+function ProfileForm({ employee }: { employee: Employee }) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (body: object) => api('/employees/me/profile', body, 'PUT'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employee'] }),
+  });
+  return (
+    <form className="card space-y-4" onSubmit={(e) => {
+      e.preventDefault();
+      save.mutate(Object.fromEntries(new FormData(e.currentTarget)));
+    }}>
+      <h2 className="text-lg font-extrabold">Mes informations personnelles</h2>
+      <Alert>{save.error?.message}</Alert>
+      <Alert tone="good">{save.isSuccess && 'Profil enregistré.'}</Alert>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="label">Téléphone</span>
+          <input className="input" name="phone" type="tel" maxLength={300} defaultValue={employee.phone ?? ''} />
+        </label>
+        <ProfileFields employee={employee} />
+      </div>
+      <button className="btn-primary w-full" disabled={save.isPending}>Enregistrer mon profil</button>
+    </form>
+  );
+}
+
 export default function Compte() {
   const { user, signOut } = useAuth();
   const me = useQuery({ queryKey: ['employee', user!.id], queryFn: () => api<Employee>(`/employees/${user!.id}`) });
   return (
     <>
       <PageTitle title="Mon compte" />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Loaded query={me}>{(e) => (
           <section className="card">
-            <div className="flex items-center gap-4">
-              <Avatar name={`${e.firstName} ${e.lastName}`} className="size-16 text-xl" />
-              <div>
-                <h2 className="text-xl font-extrabold">{e.firstName} {e.lastName}</h2>
-                <p className="text-muted">{e.jobTitle}</p>
-              </div>
-            </div>
+            <h2 className="text-xl font-extrabold">{e.firstName} {e.lastName}</h2>
+            <p className="mb-4 text-muted">{e.jobTitle}</p>
+            <PhotoPicker id={e.id} name={`${e.firstName} ${e.lastName}`} />
             <dl className="mt-5 divide-y divide-line text-sm">
               {([['Matricule', e.matricule], ['E-mail', e.email], ['Téléphone', e.phone], ['Service', e.department],
                 ['Responsable', e.manager], ['Rôle', roles[e.role]], ['Contrat', contracts[e.contract]],
-                ['Date d’embauche', fullDate(e.hireDate)]] as const).map(([label, value]) => (
+                ['Date d’embauche', fullDate(e.hireDate)], ['N° CIN', e.nationalId], ['N° CNSS', e.socialSecurity],
+                ['Situation familiale', e.maritalStatus && maritalStatuses[e.maritalStatus]]] as const).map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-2.5">
                   <dt className="text-muted">{label}</dt><dd className="min-w-0 truncate font-semibold">{value || '—'}</dd>
                 </div>
@@ -58,6 +82,7 @@ export default function Compte() {
           </section>
         )}</Loaded>
         <section className="space-y-4">
+          <Loaded query={me}>{(e) => <ProfileForm employee={e} />}</Loaded>
           <div className="card"><h2 className="mb-4 text-lg font-extrabold">Sécurité</h2><PasswordForm /></div>
           <button type="button" onClick={signOut} className="btn-danger w-full lg:hidden">Se déconnecter</button>
         </section>
