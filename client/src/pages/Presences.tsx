@@ -1,0 +1,119 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { api, type AttendanceStatus, type DayPerson, type Entry } from '../api';
+import { useAuth } from '../auth';
+import Icon from '../components/Icon';
+import PointageCard from '../components/PointageCard';
+import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
+import { attendanceStatuses, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
+
+const tone: Record<AttendanceStatus, Tone> = { present: 'good', retard: 'warn', teletravail: 'info', absent: 'bad' };
+
+function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (body: object) => api('/attendance', body, 'PUT'),
+    onSuccess: () => { void queryClient.invalidateQueries(); onClose(); },
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    save.mutate({ ...Object.fromEntries(new FormData(e.currentTarget)), employeeId: person.employeeId, day: person.day });
+  };
+  return (
+    <Modal title={person.employee} onClose={onClose}>
+      <form className="space-y-4" onSubmit={submit}>
+        <p className="text-muted first-letter:uppercase">{weekDate(person.day)}</p>
+        <Alert>{save.error?.message}</Alert>
+        <label className="block"><span className="label">Statut</span>
+          <select className="input" name="status" defaultValue={person.status ?? 'present'}>
+            {Object.entries(attendanceStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block"><span className="label">Arrivée</span><input className="input" type="time" name="checkIn" defaultValue={person.checkIn ?? ''} /></label>
+          <label className="block"><span className="label">Départ</span><input className="input" type="time" name="checkOut" defaultValue={person.checkOut ?? ''} /></label>
+        </div>
+        <label className="block"><span className="label">Note</span><input className="input" name="note" maxLength={300} defaultValue={person.note ?? ''} /></label>
+        <button className="btn-primary w-full" disabled={save.isPending}>Enregistrer</button>
+      </form>
+    </Modal>
+  );
+}
+
+function TeamSheet() {
+  const [day, setDay] = useState(today);
+  const [edited, setEdited] = useState<DayPerson | null>(null);
+  const query = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => api<{ people: DayPerson[] }>(`/attendance/day?day=${day}`) });
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <input className="input !w-auto" type="date" aria-label="Jour affiché" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        <span className="font-semibold text-muted first-letter:uppercase">{weekDate(day)}</span>
+      </div>
+      <Loaded query={query}>{({ people }) => people.length === 0 ? <Empty>Personne à afficher pour ce jour.</Empty> : (
+        <ul className="card divide-y divide-line !py-1">
+          {people.map((p) => (
+            <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+              <Avatar name={p.employee} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold">{p.employee}</p>
+                <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} → ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>
+              </div>
+              {p.status ? <Badge tone={tone[p.status]}>{attendanceStatuses[p.status]}</Badge>
+                : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>Non saisi</Badge>}
+              {p.canEdit && (
+                <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={`Saisir pour ${p.employee}`} onClick={() => setEdited(p)}><Icon name="edit" className="size-4" /></button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}</Loaded>
+      {edited && <EntryForm person={edited} onClose={() => setEdited(null)} />}
+    </>
+  );
+}
+
+function MyMonth() {
+  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const query = useQuery({ queryKey: ['attendance', 'me', month], queryFn: () => api<{ days: Entry[] }>(`/attendance/me?month=${month}`) });
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[20rem_1fr]">
+      <PointageCard />
+      <section className="card">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold first-letter:uppercase">{monthName(month)}</h2>
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
+            <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label="Mois suivant" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+          </div>
+        </div>
+        <Loaded query={query}>{({ days }) => days.length === 0 ? <p className="py-8 text-center text-muted">Aucune saisie ce mois-ci.</p> : (
+          <ul className="mt-2 divide-y divide-line">
+            {days.map((d) => (
+              <li key={d.day} className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-bold first-letter:uppercase">{weekDate(d.day)}</p>
+                  <p className="text-sm text-muted">{d.checkIn ? `${d.checkIn} → ${d.checkOut ?? '…'}` : '—'}</p>
+                </div>
+                <Badge tone={tone[d.status!]}>{attendanceStatuses[d.status!]}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}</Loaded>
+      </section>
+    </div>
+  );
+}
+
+export default function Presences() {
+  const lead = useAuth().user!.role !== 'employe';
+  const [view, setView] = useState<'equipe' | 'moi'>(lead ? 'equipe' : 'moi');
+  return (
+    <>
+      <PageTitle title="Présences" subtitle="Présences, retards et absences">
+        {lead && <Segmented value={view} onChange={setView} options={[['equipe', 'Feuille du jour'], ['moi', 'Mon pointage']]} />}
+      </PageTitle>
+      {view === 'equipe' ? <TeamSheet /> : <MyMonth />}
+    </>
+  );
+}

@@ -1,0 +1,153 @@
+import { Router } from 'express';
+import type pg from 'pg';
+import { z } from 'zod';
+import { manages, requireAuth, visible, type Account } from '../auth.js';
+import { now } from '../clock.js';
+import { transaction } from '../db/pool.js';
+import { workingDays } from '../days.js';
+import { HttpError } from '../errors.js';
+import { isoDate, month, optionalText, uuid } from '../validation.js';
+
+const createSchema = z.object({
+  type: z.enum(['conge_paye', 'maladie', 'sans_solde', 'exceptionnel'], 'Type de congé invalide.'),
+  startDate: isoDate,
+  endDate: isoDate,
+  reason: optionalText,
+});
+const decisionSchema = z.object({
+  decision: z.enum(['approuve', 'refuse'], 'Décision invalide.'),
+  comment: optionalText,
+});
+
+const FIELDS = `l.id, l.employee_id AS "employeeId", e.first_name || ' ' || e.last_name AS employee,
+  l.type, l.start_date AS "startDate", l.end_date AS "endDate", l.days, l.reason, l.status,
+  l.decision_comment AS "decisionComment", l.created_at AS "createdAt",
+  a.first_name || ' ' || a.last_name AS "decidedBy"`;
+const FROM = `FROM leave_requests l
+  JOIN employees e ON e.id = l.employee_id
+  LEFT JOIN employees a ON a.id = l.decided_by`;
+
+/** Solde de congés payés de l'année civile. */
+export async function balanceOf(db: pg.Pool | pg.PoolClient, employeeId: string, year: number) {
+  const { rows } = await db.query(
+    `SELECT e.annual_leave_days AS allowance,
+            coalesce(sum(l.days) FILTER (WHERE l.status = 'approuve'), 0)::int AS taken,
+            coalesce(sum(l.days) FILTER (WHERE l.status = 'en_attente'), 0)::int AS pending
+       FROM employees e
+       LEFT JOIN leave_requests l ON l.employee_id = e.id AND l.type = 'conge_paye'
+            AND extract(year FROM l.start_date) = $2
+      WHERE e.id = $1 GROUP BY e.id`,
+    [employeeId, year],
+  );
+  const b = rows[0] as { allowance: number; taken: number; pending: number };
+  return { ...b, remaining: b.allowance - b.taken - b.pending };
+}
+
+/** Personne ne valide sa propre demande, sauf un administrateur sans responsable. */
+export function canDecide(account: Account, owner: { id: string; managerId: string | null }): boolean {
+  if (owner.id === account.id) return account.role === 'admin_rh' && !account.managerId;
+  return manages(account, owner);
+}
+
+export function leavesRouter(pool: pg.Pool): Router {
+  const router = Router();
+
+  /** `scope=miennes` : mes demandes. `scope=equipe` : celles que je peux voir des autres. */
+  router.get('/', requireAuth(pool), async (req, res) => {
+    const query = z.object({
+      scope: z.enum(['miennes', 'equipe']).default('miennes'),
+      status: z.enum(['en_attente', 'approuve', 'refuse', 'annule', '']).default(''),
+    }).parse(req.query);
+    const account = req.account!;
+    const params: unknown[] = [account.id];
+    const where = query.scope === 'miennes' ? ['l.employee_id = $1'] : [visible(account, 1), 'l.employee_id <> $1'];
+    // La demande d'un administrateur sans responsable reste visible dans sa file à valider.
+    if (query.scope === 'equipe' && account.role === 'admin_rh' && !account.managerId) where.pop();
+    if (query.status) {
+      params.push(query.status);
+      where.push(`l.status = $${params.length}`);
+    }
+    const { rows } = await pool.query(
+      `SELECT ${FIELDS}, e.manager_id AS "managerId" ${FROM} WHERE ${where.join(' AND ')}
+        ORDER BY (l.status = 'en_attente') DESC, l.start_date DESC LIMIT 200`, params,
+    );
+    res.json(rows.map(({ managerId, ...leave }) => ({
+      ...leave,
+      canDecide: leave.status === 'en_attente' && canDecide(account, { id: leave.employeeId, managerId }),
+    })));
+  });
+
+  router.get('/balance', requireAuth(pool), async (req, res) => {
+    res.json(await balanceOf(pool, req.account!.id, Number(now().day.slice(0, 4))));
+  });
+
+  /** Absences approuvées ou en attente qui touchent le mois demandé. */
+  router.get('/calendar', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const value = month.parse(req.query.month);
+    const { rows } = await pool.query(
+      `SELECT ${FIELDS} ${FROM}
+        WHERE ${visible(req.account!, 1)} AND l.status IN ('approuve', 'en_attente')
+          AND daterange(l.start_date, l.end_date, '[]')
+              && daterange($2::date, ($2::date + interval '1 month')::date, '[)')
+        ORDER BY e.last_name, e.first_name, l.start_date`,
+      [req.account!.id, `${value}-01`],
+    );
+    res.json(rows);
+  });
+
+  router.post('/', requireAuth(pool), async (req, res) => {
+    const data = createSchema.parse(req.body);
+    if (data.endDate < data.startDate) throw new HttpError(400, 'La date de fin précède la date de début.');
+    if (data.startDate.slice(0, 4) !== data.endDate.slice(0, 4)) {
+      throw new HttpError(400, 'Faites une demande par année civile.');
+    }
+    const days = workingDays(data.startDate, data.endDate);
+    if (!days) throw new HttpError(400, 'La période ne contient aucun jour ouvré.');
+    const id = await transaction(pool, async (client) => {
+      // Verrou sur la fiche : deux demandes simultanées ne dépassent pas le solde.
+      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [req.account!.id]);
+      if (data.type === 'conge_paye') {
+        const balance = await balanceOf(client, req.account!.id, Number(data.startDate.slice(0, 4)));
+        if (days > balance.remaining) {
+          throw new HttpError(409, `Solde insuffisant : il vous reste ${balance.remaining} jour(s).`);
+        }
+      }
+      const { rows } = await client.query(
+        `INSERT INTO leave_requests (employee_id, type, start_date, end_date, days, reason)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [req.account!.id, data.type, data.startDate, data.endDate, days, data.reason],
+      );
+      return rows[0].id as string;
+    });
+    res.status(201).json({ id, days });
+  });
+
+  router.post('/:id/decision', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const data = decisionSchema.parse(req.body);
+    const { rows } = await pool.query(
+      `SELECT e.id, e.manager_id AS "managerId" FROM leave_requests l
+         JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`, [id],
+    );
+    if (!rows[0] || !canDecide(req.account!, rows[0])) throw new HttpError(404, 'Demande introuvable.');
+    const updated = await pool.query(
+      `UPDATE leave_requests SET status = $2, decision_comment = $3, decided_by = $4, decided_at = now()
+        WHERE id = $1 AND status = 'en_attente'`,
+      [id, data.decision, data.comment, req.account!.id],
+    );
+    if (!updated.rowCount) throw new HttpError(409, 'Cette demande a déjà été traitée.');
+    res.status(204).end();
+  });
+
+  router.post('/:id/cancel', requireAuth(pool), async (req, res) => {
+    const updated = await pool.query(
+      `UPDATE leave_requests SET status = 'annule'
+        WHERE id = $1 AND employee_id = $2 AND status = 'en_attente'`,
+      [uuid.parse(req.params.id), req.account!.id],
+    );
+    if (!updated.rowCount) throw new HttpError(409, 'Seule une demande en attente peut être annulée.');
+    res.status(204).end();
+  });
+
+  return router;
+}

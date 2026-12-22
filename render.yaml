@@ -1,0 +1,18 @@
+# API sur Render (offre gratuite). Base sur Neon, interface sur Vercel.
+services:
+  - type: web
+    name: equipage-rh-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "1"
+      - key: APP_TZ
+        value: Africa/Tunis

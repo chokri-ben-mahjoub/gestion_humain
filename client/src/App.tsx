@@ -1,0 +1,136 @@
+import { useState, type ReactNode } from 'react';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router';
+import type { Role, User } from './api';
+import { useAuth } from './auth';
+import Icon, { type IconName } from './components/Icon';
+import { Avatar } from './components/ui';
+import { roles } from './format';
+import Accueil from './pages/Accueil';
+import Compte, { PasswordForm } from './pages/Compte';
+import Conges from './pages/Conges';
+import Connexion from './pages/Connexion';
+import Employes from './pages/Employes';
+import Planning from './pages/Planning';
+import Presences from './pages/Presences';
+import TableauDeBord from './pages/TableauDeBord';
+import { applyTheme, toggleTheme } from './theme';
+
+const everyone: Role[] = ['admin_rh', 'manager', 'employe'];
+const leads: Role[] = ['admin_rh', 'manager'];
+
+/** Chaque page, avec les rôles qui y ont accès. L'API applique le même contrôle. */
+const pages: { path: string; label: (role: Role) => string; icon: IconName; roles: Role[]; element: ReactNode }[] = [
+  { path: '/', label: () => 'Accueil', icon: 'home', roles: everyone, element: <Home /> },
+  { path: '/employes', label: (r) => (r === 'manager' ? 'Mon équipe' : 'Employés'), icon: 'users', roles: leads, element: <Employes /> },
+  { path: '/conges', label: () => 'Congés', icon: 'leave', roles: everyone, element: <Conges /> },
+  { path: '/planning', label: () => 'Planning', icon: 'calendar', roles: leads, element: <Planning /> },
+  { path: '/presences', label: () => 'Présences', icon: 'clock', roles: everyone, element: <Presences /> },
+];
+
+function Home() {
+  return useAuth().user?.role === 'employe' ? <Accueil /> : <TableauDeBord />;
+}
+
+export function Logo({ light = false }: { light?: boolean }) {
+  return (
+    <Link to="/" className={`flex items-center gap-2.5 font-display text-xl font-extrabold ${light ? 'text-white' : ''}`}>
+      <img src="/icon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/15" />Équipage
+    </Link>
+  );
+}
+
+function ThemeButton({ className }: { className: string }) {
+  const [dark, setDark] = useState(applyTheme);
+  return (
+    <button type="button" onClick={() => setDark(toggleTheme())} className={className}
+      aria-label={dark ? 'Passer au thème clair' : 'Passer au thème sombre'}>
+      <Icon name={dark ? 'sun' : 'moon'} />
+    </button>
+  );
+}
+
+function Shell({ user }: { user: User }) {
+  const { signOut } = useAuth();
+  const allowed = pages.filter((p) => p.roles.includes(user.role));
+  const name = `${user.firstName} ${user.lastName}`;
+  return (
+    <div className="min-h-screen lg:ps-68">
+      <aside className="fixed inset-y-3 start-3 z-20 hidden w-62 flex-col rounded-[2rem] bg-forest p-4 text-white lg:flex">
+        <div className="px-2 pt-1"><Logo light /></div>
+        <nav className="mt-8 space-y-1.5">
+          {allowed.map((p) => (
+            <NavLink key={p.path} to={p.path} end={p.path === '/'}
+              className={({ isActive }) => `flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition ${isActive ? 'bg-lime text-forest' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
+              <Icon name={p.icon} />{p.label(user.role)}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto rounded-2xl bg-white/8 p-3">
+          <Link to="/compte" className="flex items-center gap-3">
+            <Avatar name={name} className="size-10 !bg-lime !text-sm !text-forest" />
+            <span className="min-w-0 text-sm">
+              <span className="block truncate font-bold">{name}</span>
+              <span className="block truncate text-white/65">{roles[user.role]}</span>
+            </span>
+          </Link>
+          <div className="mt-3 flex gap-2">
+            <ThemeButton className="grid size-10 cursor-pointer place-items-center rounded-xl bg-white/10 hover:bg-white/20" />
+            <button type="button" onClick={signOut} className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold hover:bg-white/20">
+              <Icon name="logout" className="size-4" />Déconnexion
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur lg:hidden">
+        <Logo />
+        <div className="flex items-center gap-2">
+          <ThemeButton className="btn-ghost !min-h-10 !px-2.5" />
+          <Link to="/compte" aria-label="Mon compte"><Avatar name={name} /></Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-10">
+        <Routes>
+          {allowed.map((p) => <Route key={p.path} path={p.path} element={<div className="rise">{p.element}</div>} />)}
+          <Route path="/compte" element={<div className="rise"><Compte /></div>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-1 border-t border-line bg-surface px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+        {allowed.map((p) => (
+          <NavLink key={p.path} to={p.path} end={p.path === '/'}
+            className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold ${isActive ? 'bg-forest text-lime' : 'text-muted'}`}>
+            <Icon name={p.icon} /><span className="max-w-full truncate">{p.label(user.role)}</span>
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export default function App() {
+  const { user, loading, signOut } = useAuth();
+  if (loading) {
+    return (
+      <div className="grid min-h-screen place-items-center p-6 text-center text-muted">
+        <p className="animate-pulse">Chargement…<br /><span className="text-sm">Le premier accès peut prendre une minute.</span></p>
+      </div>
+    );
+  }
+  if (!user) return <Connexion />;
+  if (user.mustChangePassword) {
+    return (
+      <div className="grid min-h-screen place-items-center p-4">
+        <div className="card w-full max-w-md">
+          <h1 className="text-2xl font-extrabold">Bienvenue, {user.firstName}</h1>
+          <p className="mt-1 mb-5 text-muted">Remplacez le mot de passe provisoire par le vôtre.</p>
+          <PasswordForm />
+          <button type="button" onClick={signOut} className="btn-ghost mt-3 w-full">Se déconnecter</button>
+        </div>
+      </div>
+    );
+  }
+  return <Shell user={user} />;
+}

@@ -1,0 +1,40 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, type Leave } from '../api';
+import { useAuth } from '../auth';
+import BalanceCard from '../components/BalanceCard';
+import Icon from '../components/Icon';
+import LeaveCard from '../components/LeaveCard';
+import LeaveForm from '../components/LeaveForm';
+import { Empty, Loaded, PageTitle, Segmented } from '../components/ui';
+
+export default function Conges() {
+  const lead = useAuth().user!.role !== 'employe';
+  const [scope, setScope] = useState<'equipe' | 'miennes'>(lead ? 'equipe' : 'miennes');
+  const [status, setStatus] = useState<'en_attente' | ''>('');
+  const [creating, setCreating] = useState(false);
+  const query = useQuery({
+    queryKey: ['leaves', scope, status],
+    queryFn: () => api<Leave[]>(`/leaves?scope=${scope}&status=${status}`),
+  });
+  return (
+    <>
+      <PageTitle title="Congés" subtitle={scope === 'equipe' ? 'Les demandes à suivre et à valider' : 'Mes demandes'}>
+        <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />Demander un congé</button>
+      </PageTitle>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {lead && <Segmented value={scope} onChange={setScope} options={[['equipe', 'Équipe'], ['miennes', 'Mes demandes']]} />}
+        <Segmented value={status} onChange={setStatus} options={[['', 'Toutes'], ['en_attente', 'En attente']]} />
+      </div>
+      <div className={scope === 'miennes' ? 'grid items-start gap-4 lg:grid-cols-[20rem_1fr]' : ''}>
+        {scope === 'miennes' && <BalanceCard />}
+        <Loaded query={query}>{(leaves) => leaves.length === 0 ? <Empty>Aucune demande.</Empty> : (
+          <ul className={`grid items-start gap-3 ${scope === 'equipe' ? 'xl:grid-cols-2' : ''}`}>
+            {leaves.map((l) => <LeaveCard key={l.id} leave={l} mine={scope === 'miennes'} />)}
+          </ul>
+        )}</Loaded>
+      </div>
+      {creating && <LeaveForm onClose={() => setCreating(false)} />}
+    </>
+  );
+}

@@ -1,0 +1,68 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, type Leave } from '../api';
+import Icon from '../components/Icon';
+import { Empty, Loaded, PageTitle } from '../components/ui';
+import { leaveTypes, monthName, period, shiftMonth, today } from '../format';
+
+export default function Planning() {
+  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const query = useQuery({ queryKey: ['calendar', month], queryFn: () => api<Leave[]>(`/leaves/calendar?month=${month}`) });
+  const count = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const days = Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  const weekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+
+  return (
+    <>
+      <PageTitle title="Planning des absences" subtitle={monthName(month)}>
+        <button type="button" className="btn-ghost" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
+        <button type="button" className="btn-ghost" onClick={() => setMonth(today().slice(0, 7))}>Ce mois</button>
+        <button type="button" className="btn-ghost" aria-label="Mois suivant" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+      </PageTitle>
+      <Loaded query={query}>{(leaves) => {
+        const people = [...new Map(leaves.map((l) => [l.employeeId, l.employee]))];
+        if (!people.length) return <Empty>Aucune absence prévue ce mois-ci.</Empty>;
+        return (
+          <>
+            <div className="card overflow-x-auto !p-0">
+              <table className="w-full border-separate border-spacing-0 text-center text-xs">
+                <thead>
+                  <tr>
+                    <th scope="col" className="sticky left-0 z-10 bg-surface p-3 text-left text-sm">Personne</th>
+                    {days.map((d) => (
+                      <th scope="col" key={d} className={`min-w-7 py-3 font-bold ${d === today() ? 'text-brand-strong underline' : 'text-muted'} ${weekend(d) ? 'bg-soft' : ''}`}>{Number(d.slice(8))}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {people.map(([id, name]) => (
+                    <tr key={id}>
+                      <th scope="row" className="sticky left-0 z-10 max-w-32 truncate border-t border-line bg-surface p-3 text-left text-sm font-semibold sm:max-w-52">{name}</th>
+                      {days.map((d) => {
+                        const leave = !weekend(d) && leaves.find((l) => l.employeeId === id && l.startDate <= d && d <= l.endDate);
+                        return (
+                          <td key={d} className={`border-t border-line px-px ${weekend(d) ? 'bg-soft' : ''}`}>
+                            {leave && (
+                              <span title={`${name} : ${leaveTypes[leave.type]}, ${period(leave.startDate, leave.endDate)}${leave.status === 'en_attente' ? ' (en attente)' : ''}`}
+                                className={`block h-6 rounded-md ${leave.status === 'approuve' ? 'bg-brand' : 'border-2 border-dashed border-amber-500 bg-amber-500/20'}`}>
+                                <span className="sr-only">{leave.status === 'approuve' ? 'Absent' : 'Demande en attente'}</span>
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 flex gap-5 text-sm font-semibold text-muted">
+              <span className="flex items-center gap-2"><i className="size-4 rounded bg-brand" />Congé approuvé</span>
+              <span className="flex items-center gap-2"><i className="size-4 rounded border-2 border-dashed border-amber-500 bg-amber-500/20" />En attente</span>
+            </div>
+          </>
+        );
+      }}</Loaded>
+    </>
+  );
+}
