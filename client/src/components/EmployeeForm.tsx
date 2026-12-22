@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type Department, type Employee } from '../api';
 import { useAuth } from '../auth';
 import { contracts, roles, today } from '../format';
+import Documents from './Documents';
 import PhotoPicker from './PhotoPicker';
 import ProfileFields from './ProfileFields';
 import { Alert, Modal } from './ui';
@@ -116,6 +117,9 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
             <input className="input" name="annualLeaveDays" type="number" min={0} max={60} required defaultValue={employee?.annualLeaveDays ?? 24} />
           </label>
         </div>
+        <label className="block"><span className="label">Salaire mensuel brut (TND)</span>
+          <input className="input" name="salary" type="number" min={0} step="0.001" inputMode="decimal" defaultValue={employee?.salary ?? ''} />
+        </label>
         <h3 className="pt-2 text-lg font-extrabold">Informations personnelles</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <ProfileFields employee={employee} />
@@ -139,6 +143,12 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
           </button>
         )}
       </form>
+      {employee && (
+        <section className="mt-6 border-t border-line pt-4">
+          <h3 className="mb-3 text-lg font-extrabold">Documents joints</h3>
+          <Documents employeeId={employee.id} />
+        </section>
+      )}
     </Modal>
   );
 }

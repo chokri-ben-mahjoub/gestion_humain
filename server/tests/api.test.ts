@@ -160,6 +160,37 @@ describe('profil et photo', () => {
   });
 });
 
+describe('salaire et documents', () => {
+  const pdf = Buffer.from('%PDF-1.4 essai');
+  const send = (who: string, owner: string, name: string, content: Buffer) =>
+    request(app).post(`/api/documents/employee/${ids[owner]}`).set('Authorization', `Bearer ${tokens[who]}`)
+      .set('Content-Type', 'application/octet-stream').set('X-Nom-Fichier', encodeURIComponent(name)).send(content);
+
+  it('réserve le salaire aux RH et à la personne', async () => {
+    const sheet = person('membre@test.fr', { managerId: ids.chef, salary: '1850.5' });
+    expect((await as('admin').put(`/api/employees/${ids.membre}`, sheet)).status).toBe(204);
+    expect((await as('membre').get(`/api/employees/${ids.membre}`)).body.salary).toBe(1850.5);
+    expect((await as('chef').get(`/api/employees/${ids.membre}`)).body).not.toHaveProperty('salary');
+    await as('membre').put('/api/employees/me/profile', { salary: 9999 });
+    expect((await as('admin').get(`/api/employees/${ids.membre}`)).body.salary).toBe(1850.5);
+  });
+  it('protège les documents', async () => {
+    expect((await send('admin', 'membre', 'contrat é.pdf', pdf)).status).toBe(201);
+    expect((await send('membre', 'membre', 'faux.pdf', Buffer.from('<script>'))).status).toBe(400);
+    expect((await send('membre', 'membre', 'page.html', pdf)).status).toBe(400);
+    expect((await send('membre', 'membre', 'gros.pdf', Buffer.concat([pdf, Buffer.alloc(2_100_000)]))).status).toBe(413);
+    expect((await send('membre', 'autre', 'x.pdf', pdf)).status).toBe(404);
+    const [doc] = (await as('membre').get(`/api/documents/employee/${ids.membre}`)).body;
+    expect(doc).toMatchObject({ name: 'contrat é.pdf', canDelete: false });
+    const file = await as('membre').get(`/api/documents/${doc.id}`);
+    expect(file.headers['content-disposition']).toContain('attachment');
+    expect((await as('chef').get(`/api/documents/${doc.id}`)).status).toBe(404);
+    const remove = (who: string) => request(app).delete(`/api/documents/${doc.id}`).set('Authorization', `Bearer ${tokens[who]}`);
+    expect((await remove('membre')).status).toBe(403);
+    expect((await remove('admin')).status).toBe(204);
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

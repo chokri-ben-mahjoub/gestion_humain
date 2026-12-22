@@ -30,6 +30,9 @@ const schema = z.object({
   children: z.coerce.number().int().min(0).max(30).default(0),
   emergencyName: optionalText,
   emergencyPhone: optionalText,
+  // Une saisie vide ne vaut pas zéro.
+  salary: z.union([z.literal(''), z.coerce.number().min(0, 'Salaire invalide.').max(99_999_999)])
+    .nullish().transform((v) => (v === '' || v == null ? null : v)),
 });
 
 /** Ce qu'une personne peut modifier elle-même sur sa fiche. */
@@ -46,7 +49,7 @@ const photoSchema = z.object({
 
 /** Données personnelles : réservées aux RH et à la personne concernée. */
 const PRIVATE = ['birthDate', 'address', 'nationalId', 'socialSecurity', 'maritalStatus', 'children',
-  'emergencyName', 'emergencyPhone'];
+  'emergencyName', 'emergencyPhone', 'salary'];
 
 const FIELDS = `e.id, e.matricule, e.first_name AS "firstName", e.last_name AS "lastName", e.email, e.phone,
   e.job_title AS "jobTitle", e.department_id AS "departmentId", d.name AS department,
@@ -54,7 +57,7 @@ const FIELDS = `e.id, e.matricule, e.first_name AS "firstName", e.last_name AS "
   e.role, e.contract, e.hire_date AS "hireDate", e.annual_leave_days AS "annualLeaveDays", e.is_active AS "isActive",
   e.birth_date AS "birthDate", e.address, e.national_id AS "nationalId", e.social_security AS "socialSecurity",
   e.marital_status AS "maritalStatus", e.children, e.emergency_name AS "emergencyName",
-  e.emergency_phone AS "emergencyPhone"`;
+  e.emergency_phone AS "emergencyPhone", e.salary::float8 AS salary`;
 const FROM = `FROM employees e
   LEFT JOIN departments d ON d.id = e.department_id
   LEFT JOIN employees m ON m.id = e.manager_id`;
@@ -147,7 +150,7 @@ export function employeesRouter(pool: pg.Pool): Router {
   const values = (d: z.infer<typeof schema>) => [
     d.firstName, d.lastName, d.email.toLowerCase(), d.phone, d.jobTitle, d.departmentId, d.managerId,
     d.role, d.contract, d.hireDate, d.annualLeaveDays, d.isActive, d.birthDate, d.address, d.nationalId,
-    d.socialSecurity, d.maritalStatus, d.children, d.emergencyName, d.emergencyPhone,
+    d.socialSecurity, d.maritalStatus, d.children, d.emergencyName, d.emergencyPhone, d.salary,
   ];
 
   async function checkManager(client: pg.PoolClient, managerId: string | null, selfId?: string) {
@@ -183,8 +186,8 @@ export function employeesRouter(pool: pg.Pool): Router {
         `INSERT INTO employees (first_name, last_name, email, phone, job_title, department_id, manager_id,
                                 role, contract, hire_date, annual_leave_days, is_active, birth_date, address,
                                 national_id, social_security, marital_status, children, emergency_name,
-                                emergency_phone, password_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+                                emergency_phone, salary, password_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
          RETURNING id`,
         [...values(data), hash],
       );
@@ -207,7 +210,7 @@ export function employeesRouter(pool: pg.Pool): Router {
                 department_id = $6, manager_id = $7, role = $8, contract = $9, hire_date = $10,
                 annual_leave_days = $11, is_active = $12, birth_date = $13, address = $14, national_id = $15,
                 social_security = $16, marital_status = $17, children = $18, emergency_name = $19,
-                emergency_phone = $20 WHERE id = $21`,
+                emergency_phone = $20, salary = $21 WHERE id = $22`,
         [...values(data), id],
       );
       if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
