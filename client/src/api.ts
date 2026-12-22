@@ -11,7 +11,7 @@ export interface Employee {
   annualLeaveDays: number; isActive: boolean;
   birthDate?: string | null; address?: string | null; nationalId?: string | null; socialSecurity?: string | null;
   maritalStatus?: 'celibataire' | 'marie' | 'divorce' | 'veuf' | null; children?: number;
-  emergencyName?: string | null; emergencyPhone?: string | null;
+  emergencyName?: string | null; emergencyPhone?: string | null; salary?: number | null;
 }
 export interface Department { id: string; name: string; headcount: number }
 export type LeaveType = 'conge_paye' | 'maladie' | 'sans_solde' | 'exceptionnel';
@@ -77,14 +77,15 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let refreshing: Promise<Session | null> | null = null;
 
-export async function request<T>(path: string, body?: unknown, method?: string): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+export async function request<T>(path: string, body?: unknown, method?: string, extra?: Record<string, string>): Promise<T> {
+  const headers: Record<string, string> = { ...extra };
+  // Un fichier part tel quel ; le reste part en JSON.
+  if (body !== undefined) headers['Content-Type'] = body instanceof Blob ? body.type || 'application/octet-stream' : 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const res = await fetch(`/api${path}`, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   }).catch(() => {
     throw new ApiError(0, 'Serveur injoignable.');
   });
@@ -114,12 +115,12 @@ export function refreshSession(): Promise<Session | null> {
 }
 
 /** Requête authentifiée : rejoue une fois après rafraîchissement si le jeton a expiré. */
-export async function api<T>(path: string, body?: unknown, method?: string): Promise<T> {
+export async function api<T>(path: string, body?: unknown, method?: string, extra?: Record<string, string>): Promise<T> {
   try {
-    return await request<T>(path, body, method);
+    return await request<T>(path, body, method, extra);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      if (await refreshSession()) return request<T>(path, body, method);
+      if (await refreshSession()) return request<T>(path, body, method, extra);
       onSessionLost();
     }
     throw error;

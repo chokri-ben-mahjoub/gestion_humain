@@ -1,5 +1,4 @@
-ALTER TABLE employees
-  ADD COLUMN base_salary numeric(12, 3) CHECK (base_salary >= 0);
+-- Le salaire de base est la colonne employees.salary (migration 003_salaire_documents).
 
 -- Une seule ligne : taux, cotisations, barème et en-tête des fiches.
 CREATE TABLE payroll_settings (

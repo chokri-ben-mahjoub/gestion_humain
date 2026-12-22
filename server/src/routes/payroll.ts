@@ -39,7 +39,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
     `SELECT e.id, e.matricule, e.first_name || ' ' || e.last_name AS name, e.job_title AS "jobTitle",
             d.name AS department, e.hire_date AS "hireDate", e.national_id AS "nationalId",
             e.social_security AS "socialSecurity", e.marital_status = 'marie' AS married, e.children,
-            e.base_salary::float8 AS "baseSalary", p.data AS saved
+            e.salary::float8 AS "baseSalary", p.data AS saved
        FROM employees e
        LEFT JOIN departments d ON d.id = e.department_id
        LEFT JOIN payslips p ON p.employee_id = e.id AND p.month = $1
@@ -130,7 +130,7 @@ export function payrollRouter(pool: pg.Pool): Router {
   router.put('/salary/:employeeId', admin, async (req, res) => {
     const id = uuid.parse(req.params.employeeId);
     const { baseSalary } = z.object({ baseSalary: amount }).parse(req.body);
-    const { rowCount } = await pool.query('UPDATE employees SET base_salary = $2 WHERE id = $1', [id, baseSalary]);
+    const { rowCount } = await pool.query('UPDATE employees SET salary = $2 WHERE id = $1', [id, baseSalary]);
     if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
     res.status(204).end();
   });
@@ -177,7 +177,7 @@ export function payrollRouter(pool: pg.Pool): Router {
           WHERE employee_id = $1 AND (month = $2 OR month IS NULL) ORDER BY kind, label`,
         [p.employeeId, p.month],
       ),
-      pool.query('SELECT base_salary::float8 AS "baseSalary" FROM employees WHERE id = $1', [p.employeeId]),
+      pool.query('SELECT salary::float8 AS "baseSalary" FROM employees WHERE id = $1', [p.employeeId]),
     ]);
     res.json({ ...sheet, items: items.rows, baseSalary: salary.rows[0].baseSalary });
   });

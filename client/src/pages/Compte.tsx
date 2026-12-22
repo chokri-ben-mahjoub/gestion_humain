@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Employee } from '../api';
 import { useAuth } from '../auth';
+import Documents from '../components/Documents';
 import PhotoPicker from '../components/PhotoPicker';
 import ProfileFields from '../components/ProfileFields';
 import { Alert, Loaded, PageTitle } from '../components/ui';
-import { contracts, fullDate, maritalStatuses, roles } from '../format';
+import { contracts, fullDate, maritalStatuses, money, roles } from '../format';
 
 export function PasswordForm() {
   const { changePassword } = useAuth();
@@ -72,7 +73,7 @@ export default function Compte() {
             <dl className="mt-5 divide-y divide-line text-sm">
               {([['Matricule', e.matricule], ['E-mail', e.email], ['Téléphone', e.phone], ['Service', e.department],
                 ['Responsable', e.manager], ['Rôle', roles[e.role]], ['Contrat', contracts[e.contract]],
-                ['Date d’embauche', fullDate(e.hireDate)], ['N° CIN', e.nationalId], ['N° CNSS', e.socialSecurity],
+                ['Date d’embauche', fullDate(e.hireDate)], ['Salaire mensuel brut', e.salary != null && money(e.salary)], ['N° CIN', e.nationalId], ['N° CNSS', e.socialSecurity],
                 ['Situation familiale', e.maritalStatus && maritalStatuses[e.maritalStatus]]] as const).map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-2.5">
                   <dt className="text-muted">{label}</dt><dd className="min-w-0 truncate font-semibold">{value || '—'}</dd>
@@ -83,6 +84,7 @@ export default function Compte() {
         )}</Loaded>
         <section className="space-y-4">
           <Loaded query={me}>{(e) => <ProfileForm employee={e} />}</Loaded>
+          <div className="card"><h2 className="mb-4 text-lg font-extrabold">Mes documents</h2><Documents employeeId={user!.id} /></div>
           <div className="card"><h2 className="mb-4 text-lg font-extrabold">Sécurité</h2><PasswordForm /></div>
           <button type="button" onClick={signOut} className="btn-danger w-full lg:hidden">Se déconnecter</button>
         </section>

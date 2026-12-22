@@ -44,7 +44,7 @@ try {
         manager === null ? null : ids[manager], role, job === 'Stagiaire' ? 'stage' : 'cdi', day(-400 + i * 25), hash],
     );
     ids.push(rows[0].id);
-    await pool.query('UPDATE employees SET base_salary = $2 WHERE id = $1',
+    await pool.query('UPDATE employees SET salary = $2 WHERE id = $1',
       [rows[0].id, role === 'admin_rh' ? 3500 : role === 'manager' ? 3000 : job === 'Stagiaire' ? 600 : 1800]);
   }
   const leaves: [number, string, number, number, string][] = [

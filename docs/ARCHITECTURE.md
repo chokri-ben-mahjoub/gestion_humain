@@ -21,7 +21,8 @@ erDiagram
 | Table | Contenu principal |
 |---|---|
 | `departments` | nom du service |
-| `employees` | matricule, identité, e-mail, poste, service, responsable, rôle, contrat, date d'embauche, solde annuel, mot de passe haché |
+| `employees` | matricule, identité, poste, service, responsable, rôle, contrat, solde annuel, salaire, photo, informations personnelles, mot de passe haché |
+| `documents` | fichiers joints à une fiche (RH et la personne seulement) |
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note |
 | `refresh_tokens` | empreintes des sessions |

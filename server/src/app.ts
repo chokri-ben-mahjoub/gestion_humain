@@ -9,6 +9,7 @@ import { attendanceRouter } from './routes/attendance.js';
 import { authRouter } from './routes/auth.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { departmentsRouter } from './routes/departments.js';
+import { documentsRouter } from './routes/documents.js';
 import { employeesRouter } from './routes/employees.js';
 import { leavesRouter } from './routes/leaves.js';
 import { payrollRouter } from './routes/payroll.js';
@@ -37,6 +38,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/auth', authRouter(pool));
   app.use('/api/employees', employeesRouter(pool));
   app.use('/api/departments', departmentsRouter(pool));
+  app.use('/api/documents', documentsRouter(pool));
   app.use('/api/leaves', leavesRouter(pool));
   app.use('/api/attendance', attendanceRouter(pool));
   app.use('/api/dashboard', dashboardRouter(pool));
@@ -55,6 +57,8 @@ export function createApp(pool: pg.Pool) {
       res.status(409).json({ message: 'Une demande existe déjà sur ces dates.' });
     } else if (error?.code === '23514') {
       res.status(409).json({ message: 'Valeurs incohérentes (vérifiez les heures et les dates).' });
+    } else if (error?.type === 'entity.too.large') {
+      res.status(413).json({ message: 'Fichier trop lourd : 2 Mo au maximum.' });
     } else if (error?.status >= 400 && error?.status < 500) {
       res.status(error.status).json({ message: 'Requête invalide.' });
     } else {
