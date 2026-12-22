@@ -1,6 +1,6 @@
 # Équipage — gestion des ressources humaines
 
-Employés, congés avec validation, présences et tableau de bord. Trois rôles : Administrateur RH, Manager, Employé.
+Employés, congés avec validation, présences, paie avec fiches PDF et tableau de bord. Trois rôles : Administrateur RH, Manager, Employé.
 
 Base de données, écrans et droits : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

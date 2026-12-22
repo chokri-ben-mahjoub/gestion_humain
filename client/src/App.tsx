@@ -11,6 +11,7 @@ import Compte, { PasswordForm } from './pages/Compte';
 import Conges from './pages/Conges';
 import Connexion from './pages/Connexion';
 import Employes from './pages/Employes';
+import Paie from './pages/Paie';
 import Planning from './pages/Planning';
 import Presences from './pages/Presences';
 import TableauDeBord from './pages/TableauDeBord';
@@ -27,6 +28,7 @@ const pages: { path: string; label: (role: Role) => string; icon: IconName; role
   { path: '/conges', label: () => t('Congés'), icon: 'leave', roles: everyone, element: <Conges /> },
   { path: '/planning', label: () => t('Planning'), icon: 'calendar', roles: leads, element: <Planning /> },
   { path: '/presences', label: () => t('Présences'), icon: 'clock', roles: everyone, element: <Presences /> },
+  { path: '/paie', label: () => t('Paie'), icon: 'money', roles: everyone, element: <Paie /> },
 ];
 
 function Home() {

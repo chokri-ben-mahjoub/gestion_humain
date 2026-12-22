@@ -12,6 +12,7 @@ import { departmentsRouter } from './routes/departments.js';
 import { documentsRouter } from './routes/documents.js';
 import { employeesRouter } from './routes/employees.js';
 import { leavesRouter } from './routes/leaves.js';
+import { payrollRouter } from './routes/payroll.js';
 
 export function createApp(pool: pg.Pool) {
   const app = express();
@@ -41,6 +42,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/leaves', leavesRouter(pool));
   app.use('/api/attendance', attendanceRouter(pool));
   app.use('/api/dashboard', dashboardRouter(pool));
+  app.use('/api/payroll', payrollRouter(pool));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ message: 'Ressource introuvable' });
