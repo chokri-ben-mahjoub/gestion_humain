@@ -29,6 +29,7 @@ export function attendanceRouter(pool: pg.Pool): Router {
   /** Feuille d'une journée : chaque personne visible, avec sa saisie et son congé éventuel. */
   router.get('/day', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
     const day = isoDate.parse(req.query.day ?? now().day);
+    const holiday = await pool.query('SELECT name FROM holidays WHERE day = $1', [day]);
     const { rows } = await pool.query(
       `SELECT e.id AS "employeeId", e.first_name || ' ' || e.last_name AS employee, e.job_title AS "jobTitle",
               e.manager_id AS "managerId", ${COLUMNS}, l.type AS leave
@@ -42,6 +43,7 @@ export function attendanceRouter(pool: pg.Pool): Router {
     );
     res.json({
       day,
+      holiday: holiday.rows[0]?.name ?? null,
       people: rows.map(({ managerId, ...row }) => ({
         ...row, day, canEdit: manages(req.account!, { id: row.employeeId, managerId }),
       })),
@@ -85,7 +87,9 @@ export function attendanceRouter(pool: pg.Pool): Router {
   router.post('/check-in', requireAuth(pool), async (req, res) => {
     const { remote } = z.object({ remote: z.boolean().default(false) }).parse(req.body ?? {});
     const { day, time: at } = now();
-    const status = remote ? 'teletravail' : at > LATE_AFTER ? 'retard' : 'present';
+    // Aucun horaire n'est attendu un jour férié : pas de retard.
+    const { rowCount: holiday } = await pool.query('SELECT 1 FROM holidays WHERE day = $1', [day]);
+    const status = remote ? 'teletravail' : at > LATE_AFTER && !holiday ? 'retard' : 'present';
     const { rowCount } = await pool.query(
       `INSERT INTO attendance (employee_id, day, status, check_in) VALUES ($1, $2, $3, $4)
        ON CONFLICT DO NOTHING`,

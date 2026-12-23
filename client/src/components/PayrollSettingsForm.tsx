@@ -78,6 +78,7 @@ function Form({ initial }: { initial: Draft }) {
           {field('lateDeduction', t('Retenue par retard'))}
           {field('overtimeRate', t('Coefficient heures sup.'))}
           {field('weekendRate', t('Coefficient week-end'))}
+          {field('holidayRate', t('Coefficient jour férié (en plus du salaire)'))}
         </div>
       </section>
 

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Leave } from '../api';
 import { useAuth } from '../auth';
 import BalanceCard from '../components/BalanceCard';
+import Holidays from '../components/Holidays';
 import Icon from '../components/Icon';
 import LeaveCard from '../components/LeaveCard';
 import LeaveForm from '../components/LeaveForm';
@@ -11,30 +12,33 @@ import { t } from '../i18n';
 
 export default function Conges() {
   const lead = useAuth().user!.role !== 'employe';
-  const [scope, setScope] = useState<'equipe' | 'miennes'>(lead ? 'equipe' : 'miennes');
+  const [scope, setScope] = useState<'equipe' | 'miennes' | 'feries'>(lead ? 'equipe' : 'miennes');
   const [status, setStatus] = useState<'en_attente' | ''>('');
   const [creating, setCreating] = useState(false);
   const query = useQuery({
     queryKey: ['leaves', scope, status],
     queryFn: () => api<Leave[]>(`/leaves?scope=${scope}&status=${status}`),
+    enabled: scope !== 'feries',
   });
   return (
     <>
-      <PageTitle title={t('Congés')} subtitle={scope === 'equipe' ? t('Les demandes à suivre et à valider') : t('Mes demandes')}>
+      <PageTitle title={t('Congés')} subtitle={scope === 'equipe' ? t('Les demandes à suivre et à valider') : scope === 'feries' ? t('Jours chômés et payés') : t('Mes demandes')}>
         <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />{t('Demander un congé')}</button>
       </PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
-        {lead && <Segmented value={scope} onChange={setScope} options={[['equipe', t('Équipe')], ['miennes', t('Mes demandes')]]} />}
-        <Segmented value={status} onChange={setStatus} options={[['', t('Toutes')], ['en_attente', t('En attente')]]} />
+        <Segmented value={scope} onChange={setScope} options={[
+          ...(lead ? [['equipe', t('Équipe')] as ['equipe', string]] : []), ['miennes', t('Mes demandes')], ['feries', t('Jours fériés')],
+        ]} />
+        {scope !== 'feries' && <Segmented value={status} onChange={setStatus} options={[['', t('Toutes')], ['en_attente', t('En attente')]]} />}
       </div>
-      <div className={scope === 'miennes' ? 'grid items-start gap-4 lg:grid-cols-[20rem_1fr]' : ''}>
+      {scope === 'feries' ? <Holidays /> : <div className={scope === 'miennes' ? 'grid items-start gap-4 lg:grid-cols-[20rem_1fr]' : ''}>
         {scope === 'miennes' && <BalanceCard />}
         <Loaded query={query}>{(leaves) => leaves.length === 0 ? <Empty>{t('Aucune demande.')}</Empty> : (
           <ul className={`grid items-start gap-3 ${scope === 'equipe' ? 'xl:grid-cols-2' : ''}`}>
             {leaves.map((l) => <LeaveCard key={l.id} leave={l} mine={scope === 'miennes'} />)}
           </ul>
         )}</Loaded>
-      </div>
+      </div>}
       {creating && <LeaveForm onClose={() => setCreating(false)} />}
     </>
   );

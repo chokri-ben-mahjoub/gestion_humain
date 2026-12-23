@@ -44,14 +44,15 @@ function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void
 function TeamSheet() {
   const [day, setDay] = useState(today);
   const [edited, setEdited] = useState<DayPerson | null>(null);
-  const query = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => api<{ people: DayPerson[] }>(`/attendance/day?day=${day}`) });
+  const query = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => api<{ holiday: string | null; people: DayPerson[] }>(`/attendance/day?day=${day}`) });
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input className="input !w-auto" type="date" aria-label={t('Jour affiché')} value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
         <span className="font-semibold text-muted first-letter:uppercase">{weekDate(day)}</span>
+        {query.data?.holiday && <Badge tone="info">{t('Férié : {name}', { name: t(query.data.holiday) })}</Badge>}
       </div>
-      <Loaded query={query}>{({ people }) => people.length === 0 ? <Empty>{t('Personne à afficher pour ce jour.')}</Empty> : (
+      <Loaded query={query}>{({ people, holiday }) => people.length === 0 ? <Empty>{t('Personne à afficher pour ce jour.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">
           {people.map((p) => (
             <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -61,7 +62,7 @@ function TeamSheet() {
                 <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} ${t('→')} ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>
               </div>
               {p.status ? <Badge tone={tone[p.status]}>{attendanceStatuses[p.status]}</Badge>
-                : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>{t('Non saisi')}</Badge>}
+                : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>{holiday ? t('Férié') : t('Non saisi')}</Badge>}
               {p.canEdit && (
                 <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Saisir pour {name}', { name: p.employee })} onClick={() => setEdited(p)}><Icon name="edit" className="size-4" /></button>
               )}

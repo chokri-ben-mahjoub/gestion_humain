@@ -23,6 +23,7 @@ export interface Leave {
   days: number; reason: string | null; status: LeaveStatus; decisionComment: string | null;
   decidedBy: string | null; canDecide?: boolean;
 }
+export interface Holiday { day: string; name: string }
 export interface Balance { allowance: number; taken: number; pending: number; remaining: number }
 export type AttendanceStatus = 'present' | 'retard' | 'teletravail' | 'absent';
 export interface Entry {
@@ -39,6 +40,8 @@ export interface Payslip {
   counts: {
     workedDays: number; absentDays: number; unpaidDays: number; lateDays: number;
     overtimeHours: number; weekendHours: number; missingDays: number;
+    /** Absents des fiches validées avant la gestion des jours fériés. */
+    holidayDays?: number; holidayHours?: number;
   };
 }
 export interface PayRow {
@@ -55,7 +58,7 @@ export interface PayDetail {
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };
   currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;
-  overtimeMinMinutes: number; overtimeRate: number; weekendRate: number; lateDeduction: number;
+  overtimeMinMinutes: number; overtimeRate: number; weekendRate: number; holidayRate: number; lateDeduction: number;
   contributions: { label: string; employeeRate: number; employerRate: number }[];
   tax: {
     professionalRate: number; professionalCap: number; headOfFamily: number; perChild: number;

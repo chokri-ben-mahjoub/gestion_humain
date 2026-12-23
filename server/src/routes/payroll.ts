@@ -69,6 +69,9 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       ORDER BY label`,
     [period, employeeId],
   );
+  const holidays = await db.query<{ day: string }>(
+    `SELECT day FROM holidays WHERE day >= $1::date AND day < $1::date + interval '1 month'`, [first],
+  );
   const of = <T extends { employeeId: string }>(rows: T[], id: string) => rows.filter((r) => r.employeeId === id);
   const today = now().day;
 
@@ -84,6 +87,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       payslip: computePayslip({
         month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate, married: !!married, children,
         attendance: of(attendance.rows, id), leaves: of(leaves.rows, id), items: of(items.rows, id),
+        holidays: holidays.rows.map((h) => h.day),
       }, settings),
     };
   });

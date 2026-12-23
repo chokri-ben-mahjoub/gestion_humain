@@ -37,7 +37,7 @@ export default function LeaveForm({ onClose }: { onClose: () => void }) {
         <label className="block"><span className="label">{t('Motif (facultatif)')}</span>
           <textarea className="input py-2.5" name="reason" rows={3} maxLength={300} />
         </label>
-        <p className="text-sm text-muted">{t('Les samedis et dimanches ne sont pas décomptés.')}</p>
+        <p className="text-sm text-muted">{t('Les week-ends et les jours fériés ne sont pas décomptés.')}</p>
         <button className="btn-primary w-full" disabled={create.isPending}>{t('Envoyer la demande')}</button>
       </form>
     </Modal>

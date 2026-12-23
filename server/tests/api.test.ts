@@ -70,6 +70,9 @@ describe('jours ouvrés', () => {
     expect(workingDays('2026-03-06', '2026-03-09')).toBe(2);
     expect(workingDays('2026-03-07', '2026-03-08')).toBe(0);
   });
+  it('ignore les jours fériés', () => {
+    expect(workingDays('2026-03-16', '2026-03-22', new Set(['2026-03-20', '2026-03-21']))).toBe(4);
+  });
 });
 
 describe('droits', () => {
@@ -122,6 +125,52 @@ describe('congés', () => {
   });
 });
 
+describe('jours fériés', () => {
+  const remove = (who: string, day: string) =>
+    request(app).delete(`/api/holidays/${day}`).set('Authorization', `Bearer ${tokens[who]}`);
+  const approved = async () => (await as('membre').get('/api/leaves')).body
+    .find((l: { startDate: string; status: string }) => l.startDate === '2027-03-01' && l.status === 'approuve').days;
+
+  it('réserve la saisie aux RH et laisse chacun consulter', async () => {
+    const holiday = { day: '2027-03-03', name: 'Aïd el-Fitr' };
+    for (const who of ['chef', 'membre']) {
+      expect((await as(who).post('/api/holidays', holiday)).status).toBe(403);
+      expect((await as(who).post('/api/holidays/fixed', { year: 2027 })).status).toBe(403);
+      expect((await remove(who, holiday.day)).status).toBe(403);
+    }
+    expect((await as('admin').post('/api/holidays', holiday)).status).toBe(201);
+    expect((await as('admin').post('/api/holidays', holiday)).status).toBe(409);
+    expect((await as('membre').get('/api/holidays?year=2027')).body).toEqual([holiday]);
+    expect((await as('admin').get('/api/holidays?year=abc')).status).toBe(400);
+  });
+  it('recompte les congés déjà approuvés, à l’ajout comme au retrait', async () => {
+    expect(await approved()).toBe(4);
+    expect((await remove('admin', '2027-03-03')).status).toBe(204);
+    expect(await approved()).toBe(5);
+    expect((await remove('admin', '2027-03-03')).status).toBe(404);
+  });
+  it('ajoute les fêtes fixes une seule fois et les retire du décompte', async () => {
+    expect((await as('admin').post('/api/holidays/fixed', { year: 2027 })).body.added).toBe(8);
+    expect((await as('admin').post('/api/holidays/fixed', { year: 2027 })).body.added).toBe(0);
+    // Le 9 avril 2027 est un vendredi.
+    const request = { type: 'exceptionnel', endDate: '2027-04-09' };
+    expect((await as('autre').post('/api/leaves', { ...request, startDate: '2027-04-09' })).status).toBe(400);
+    expect((await as('autre').post('/api/leaves', { ...request, startDate: '2027-04-08' })).body.days).toBe(1);
+  });
+  it('accepte un congé entièrement couvert par un férié ajouté ensuite', async () => {
+    const day = '2027-06-02';
+    expect((await as('autre').post('/api/leaves', { type: 'conge_paye', startDate: day, endDate: day })).body.days).toBe(1);
+    expect((await as('admin').post('/api/holidays', { day, name: 'Fête' })).status).toBe(201);
+    const mine = (await as('autre').get('/api/leaves')).body;
+    expect(mine.find((l: { startDate: string }) => l.startDate === day).days).toBe(0);
+  });
+  it('transmet le férié à la feuille du jour et à la paie', async () => {
+    expect((await as('admin').post('/api/holidays', { day: '2026-04-09', name: 'Martyrs' })).status).toBe(201);
+    expect((await as('chef').get('/api/attendance/day?day=2026-04-09')).body.holiday).toBe('Martyrs');
+    expect((await as('admin').get(`/api/payroll/${ids.membre}/2026-04`)).body.payslip.counts.holidayDays).toBe(1);
+  });
+});
+
 describe('présences', () => {
   it('pointe une seule fois puis clôture', async () => {
     expect((await as('membre').post('/api/attendance/check-in', {})).status).toBe(201);
@@ -166,7 +215,7 @@ describe('calcul de paie', () => {
   // Juin 2026 : 22 jours ouvrés, le 1er est un lundi.
   const input = (extra: Partial<PayInput> = {}): PayInput => ({
     month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', married: false, children: 0,
-    attendance: [], leaves: [], items: [], ...extra,
+    attendance: [], leaves: [], items: [], holidays: [], ...extra,
   });
   const at = (day: string, status = 'present', checkIn: string | null = '08:00', checkOut: string | null = '17:00') =>
     ({ day, status, checkIn, checkOut });
@@ -196,6 +245,24 @@ describe('calcul de paie', () => {
     }), DEFAULT_SETTINGS);
     expect(slip.counts).toMatchObject({ overtimeHours: 2, weekendHours: 4, absentDays: 1, unpaidDays: 2 });
     expect(slip.earnings.map((l) => l.amount)).toEqual([2200, -100, -200, 44.424, 101.54]);
+  });
+  it('paie le jour férié et majore les heures travaillées', () => {
+    // Lundi 1er travaillé, mardi 2 noté absent, mercredi 3 dans un congé sans solde ; samedi 6 férié et travaillé.
+    const slip = computePayslip(input({
+      holidays: ['2026-06-01', '2026-06-02', '2026-06-03', '2026-06-06'],
+      attendance: [at('2026-06-01', 'retard'), at('2026-06-02', 'absent', null, null), at('2026-06-06', 'present', '08:00', '12:00')],
+      leaves: [{ type: 'sans_solde', startDate: '2026-06-03', endDate: '2026-06-04' }],
+    }), DEFAULT_SETTINGS);
+    expect(slip.counts).toMatchObject({
+      holidayDays: 3, holidayHours: 8, weekendHours: 4, absentDays: 0, unpaidDays: 1, lateDays: 0, overtimeHours: 0, missingDays: 18,
+    });
+    expect(slip.earnings.map((l) => l.amount)).toEqual([2200, -100, 101.54, 101.54]);
+  });
+  it('ne paie pas un férié au milieu d’un mois entièrement sans solde ou avant l’embauche', () => {
+    const holidays = ['2026-06-10'];
+    const leaves = [{ type: 'sans_solde', startDate: '2026-06-01', endDate: '2026-06-30' }];
+    expect(computePayslip(input({ holidays, leaves }), DEFAULT_SETTINGS).gross).toBe(0);
+    expect(computePayslip(input({ holidays, hireDate: '2026-07-01' }), DEFAULT_SETTINGS).gross).toBe(0);
   });
   it('ajoute primes et retenues', () => {
     const slip = computePayslip(input({ items: [
