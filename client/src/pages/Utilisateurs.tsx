@@ -247,6 +247,41 @@ function ResetData() {
   );
 }
 
+/** Ajoute des personnes fictives pour une démonstration, une fois les données vidées. */
+function DemoData() {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const demo = useMutation({
+    mutationFn: () => api<{ people: number }>('/users/demo', { password }),
+    onSuccess: () => { void queryClient.invalidateQueries(); setOpen(false); setPassword(''); },
+  });
+  const close = () => { setOpen(false); demo.reset(); setPassword(''); };
+  return (
+    <div className="card space-y-4">
+      <p className="font-extrabold">{t('Données de démonstration')}</p>
+      <p className="text-muted">{t('Ajoute neuf personnes fictives avec leurs services, contrats, salaires, congés et trois semaines de présences. Possible seulement quand les données ont été vidées.')}</p>
+      <p className="text-sm text-muted">{t('Les comptes (karim.trabelsi@demo.test, sami.gharbi@demo.test…) utilisent votre mot de passe.')}</p>
+      <Alert tone="good">{demo.data && t('{n} personnes de démonstration ajoutées.', { n: demo.data.people })}</Alert>
+      <button type="button" className="btn-primary w-full" onClick={() => { demo.reset(); setOpen(true); }}>
+        <Icon name="users" className="size-4" />{t('Charger les données de démonstration')}
+      </button>
+      {open && (
+        <Modal title={t('Charger les données de démonstration')} onClose={close}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); demo.mutate(); }}>
+            <Alert>{demo.error?.message}</Alert>
+            <label className="block"><span className="label">{t('Votre mot de passe')}</span>
+              <input className="input" type="password" dir="ltr" autoComplete="current-password" required maxLength={200}
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <button className="btn-primary w-full" disabled={demo.isPending}>{t('Charger les données de démonstration')}</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 export default function Utilisateurs() {
   const [view, setView] = useState(useStartView(['comptes', 'acces', 'historique', 'donnees']));
   const [creating, setCreating] = useState(false);
@@ -256,7 +291,7 @@ export default function Utilisateurs() {
         <Segmented value={view} onChange={setView} options={[['comptes', t('Comptes')], ['acces', t('Accès par rôle')], ['historique', t('Historique')], ['donnees', t('Données')]]} />
         {view === 'comptes' && <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />{t('Ajouter un utilisateur')}</button>}
       </PageTitle>
-      {view === 'comptes' ? <Users /> : view === 'acces' ? <Access /> : view === 'donnees' ? <ResetData /> : <History />}
+      {view === 'comptes' ? <Users /> : view === 'acces' ? <Access /> : view === 'donnees' ? <div className="space-y-4"><DemoData /><ResetData /></div> : <History />}
       {creating && <EmployeeForm employee={null} onClose={() => setCreating(false)} />}
     </>
   );

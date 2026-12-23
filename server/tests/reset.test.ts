@@ -68,4 +68,18 @@ describe('réinitialisation des données', () => {
     expect(await count('holidays')).toBe(1);
     expect((await request(app).get('/api/users').set('Authorization', `Bearer ${token}`)).status).toBe(200);
   });
+
+  it('charge la démonstration une seule fois, avec le mot de passe de l’administrateur', async () => {
+    const demo = (body: object) => request(app).post('/api/users/demo').set('Authorization', `Bearer ${token}`).send(body);
+    expect((await demo({ password: 'mauvais' })).status).toBe(400);
+    const added = await demo({ password: PASSWORD });
+    expect(added.status).toBe(201);
+    expect(added.body.people).toBe(9);
+    expect(await count('employees')).toBe(10);
+    expect(await count('contracts')).toBe(9);
+    expect(await count('attendance')).toBeGreaterThan(0);
+    const karim = await request(app).post('/api/auth/login').send({ email: 'karim.trabelsi@demo.test', password: PASSWORD });
+    expect(karim.status).toBe(200);
+    expect((await demo({ password: PASSWORD })).status).toBe(409);
+  });
 });
