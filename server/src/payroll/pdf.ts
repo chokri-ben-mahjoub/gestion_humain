@@ -6,6 +6,8 @@ export interface Sheet {
   company: Settings['company'];
   employee: {
     matricule: string; name: string; jobTitle: string; department: string | null; hireDate: string;
+    /** Absente des fiches validées avant la gestion des départs. */
+    departureDate?: string | null;
     nationalId: string | null; socialSecurity: string | null;
   };
   payslip: Payslip;
@@ -74,7 +76,8 @@ export function renderPayslip({ company, employee, payslip }: Sheet, draft: bool
   };
   const first = column(left, [['Employé', employee.name], ['Matricule', employee.matricule], ['Poste', employee.jobTitle],
     ['Service', employee.department]]);
-  const second = column(left + width / 2, [['Embauche', date(employee.hireDate)], ['N° CIN', employee.nationalId],
+  const second = column(left + width / 2, [['Embauche', date(employee.hireDate)],
+    ...(employee.departureDate ? [['Départ', date(employee.departureDate)] as [string, string]] : []), ['N° CIN', employee.nationalId],
     ['N° CNSS', employee.socialSecurity]]);
   doc.y = Math.max(first, second) + 6;
   rule();

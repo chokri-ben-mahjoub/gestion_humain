@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../src/app.js';
+import { now } from '../src/clock.js';
 import { config } from '../src/config.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool } from '../src/db/pool.js';
@@ -214,7 +215,7 @@ describe('profil et photo', () => {
 describe('calcul de paie', () => {
   // Juin 2026 : 22 jours ouvrés, le 1er est un lundi.
   const input = (extra: Partial<PayInput> = {}): PayInput => ({
-    month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', married: false, children: 0,
+    month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', departureDate: null, married: false, children: 0,
     attendance: [], leaves: [], items: [], holidays: [], ...extra,
   });
   const at = (day: string, status = 'present', checkIn: string | null = '08:00', checkOut: string | null = '17:00') =>
@@ -263,6 +264,15 @@ describe('calcul de paie', () => {
     const leaves = [{ type: 'sans_solde', startDate: '2026-06-01', endDate: '2026-06-30' }];
     expect(computePayslip(input({ holidays, leaves }), DEFAULT_SETTINGS).gross).toBe(0);
     expect(computePayslip(input({ holidays, hireDate: '2026-07-01' }), DEFAULT_SETTINGS).gross).toBe(0);
+  });
+  it('arrête la paie au départ', () => {
+    // Départ le vendredi 19 : 7 jours ouvrés non travaillés, dont un férié ; l'absence du 25 ne compte plus.
+    const slip = computePayslip(input({
+      departureDate: '2026-06-19', holidays: ['2026-06-24'], attendance: [at('2026-06-25', 'absent', null, null)],
+    }), DEFAULT_SETTINGS);
+    expect(slip.earnings.map((l) => [l.label, l.amount])).toEqual([['Salaire de base', 2200], ['Après la date de départ', -700]]);
+    expect(slip.counts.absentDays).toBe(0);
+    expect(computePayslip(input({ departureDate: '2026-05-31' }), DEFAULT_SETTINGS).gross).toBe(0);
   });
   it('ajoute primes et retenues', () => {
     const slip = computePayslip(input({ items: [
@@ -347,6 +357,79 @@ describe('salaire et documents', () => {
     const remove = (who: string) => request(app).delete(`/api/documents/${doc.id}`).set('Authorization', `Bearer ${tokens[who]}`);
     expect((await remove('membre')).status).toBe(403);
     expect((await remove('admin')).status).toBe(204);
+  });
+});
+
+describe('contrats et départs', () => {
+  const day = (offset: number) => new Date(Date.parse(now().day) + offset * 86_400_000).toISOString().slice(0, 10);
+  const contracts = async (who = 'admin') => (await as(who).get(`/api/contracts/employee/${ids.temp}`)).body.contracts;
+  const due = async (who: string) => (await as(who).get('/api/dashboard')).body.deadlines
+    .map((d: { employeeId: string; kind: string }) => [d.employeeId === ids.temp, d.kind]);
+  const remove = (who: string, id: string) =>
+    request(app).delete(`/api/contracts/${id}`).set('Authorization', `Bearer ${tokens[who]}`);
+
+  it('exige une date de fin pour un CDD et crée le premier contrat', async () => {
+    const cdd = { managerId: ids.chef, contract: 'cdd', hireDate: day(-60) };
+    expect((await as('admin').post('/api/employees', person('temp@test.fr', cdd))).status).toBe(400);
+    await create('temp', { ...cdd, contractEnd: day(10), trialEnd: day(5) });
+    expect(await contracts('temp')).toMatchObject([{ type: 'cdd', startDate: day(-60), endDate: day(10), trialEnd: day(5) }]);
+  });
+  it('réserve la gestion aux RH et l’historique à la personne', async () => {
+    const [{ id }] = await contracts();
+    const body = { type: 'cdi', startDate: day(11) };
+    for (const who of ['chef', 'temp']) {
+      expect((await as(who).post(`/api/contracts/employee/${ids.temp}`, body)).status).toBe(403);
+      expect((await as(who).put(`/api/contracts/${id}`, body)).status).toBe(403);
+      expect((await as(who).put(`/api/contracts/employee/${ids.temp}/departure`, { date: day(1) })).status).toBe(403);
+      expect((await remove(who, id)).status).toBe(403);
+    }
+    expect((await as('chef').get(`/api/contracts/employee/${ids.temp}`)).status).toBe(404);
+  });
+  it('annonce les échéances jusqu’au renouvellement', async () => {
+    expect(await due('chef')).toEqual([[true, 'essai'], [true, 'fin']]);
+    const url = `/api/contracts/employee/${ids.temp}`;
+    expect((await as('admin').post(url, { type: 'cdi', startDate: day(10) })).body.message).toBe('Un autre contrat couvre déjà ces dates.');
+    expect((await as('admin').post(url, { type: 'cdi', startDate: day(11), trialEnd: day(2) })).status).toBe(400);
+    expect((await as('admin').post(url, { type: 'cdi', startDate: day(11) })).status).toBe(201);
+    expect(await due('chef')).toEqual([]);
+    const seen = (await as('chef').get(`/api/employees/${ids.temp}`)).body;
+    expect(seen).toMatchObject({ contract: 'cdd', contractEnd: day(10), departureDate: null });
+  });
+  it('clôt le contrat sans fin à l’ajout du suivant et garde au moins un contrat', async () => {
+    const added = await as('admin').post(`/api/contracts/employee/${ids.temp}`, { type: 'freelance', startDate: day(100) });
+    expect((await contracts())[1]).toMatchObject({ type: 'cdi', endDate: day(99) });
+    expect((await remove('admin', added.body.id)).status).toBe(204);
+    const [cdi, cdd] = await contracts();
+    expect((await remove('admin', cdi.id)).status).toBe(204);
+    expect((await remove('admin', cdd.id)).status).toBe(409);
+  });
+  it('modifier la fiche garde le contrat et déplace son début avec l’embauche', async () => {
+    const sheet = person('temp@test.fr', { managerId: ids.chef, hireDate: day(-50), salary: 2200 });
+    expect((await as('admin').put(`/api/employees/${ids.temp}`, sheet)).status).toBe(204);
+    expect(await contracts()).toMatchObject([{ type: 'cdd', startDate: day(-50) }]);
+  });
+  it('un départ sort la personne de la paie, des présences et des congés', async () => {
+    const url = `/api/contracts/employee/${ids.temp}/departure`;
+    const paid = async (month: string) => (await as('admin').get(`/api/payroll?month=${month}`)).body
+      .some((r: { employeeId: string }) => r.employeeId === ids.temp);
+    const headcount = async () => (await as('admin').get('/api/dashboard')).body.headcount;
+    const before = await headcount();
+    expect((await as('admin').put(url, { date: day(-90), reason: 'demission' })).status).toBe(400);
+    expect((await as('admin').put(url, { date: day(-1), reason: 'demission' })).status).toBe(204);
+    expect(await due('chef')).toEqual([[true, 'depart']]);
+    expect(await headcount()).toBe(before - 1);
+    const sheet = (await as('chef').get(`/api/attendance/day?day=${day(0)}`)).body.people;
+    expect(sheet.some((p: { employeeId: string }) => p.employeeId === ids.temp)).toBe(false);
+    const leave = { type: 'maladie', startDate: day(7), endDate: day(7) };
+    expect((await as('temp').post('/api/leaves', leave)).body.message).toBe('Cette période dépasse votre date de départ.');
+    // Le mois du départ reste payable une fois le compte désactivé ; les suivants ne le sont plus.
+    await as('admin').put(`/api/employees/${ids.temp}`, person('temp@test.fr', { hireDate: day(-50), salary: 2200, isActive: false }));
+    expect(await paid(day(-1).slice(0, 7))).toBe(true);
+    expect(await paid(day(40).slice(0, 7))).toBe(false);
+    const pdf = await as('admin').get(`/api/payroll/${ids.temp}/${day(-1).slice(0, 7)}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect((await as('admin').put(url, { date: '' })).status).toBe(204);
+    expect((await as('admin').get(`/api/contracts/employee/${ids.temp}`)).body.departure).toBe(null);
   });
 });
 

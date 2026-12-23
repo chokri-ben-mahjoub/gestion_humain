@@ -103,7 +103,11 @@ export function leavesRouter(pool: pg.Pool): Router {
     }
     const created = await transaction(pool, async (client) => {
       // Verrou sur la fiche : deux demandes simultanées ne dépassent pas le solde.
-      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [req.account!.id]);
+      const person = await client.query(
+        'SELECT departure_date AS departure FROM employees WHERE id = $1 FOR UPDATE', [req.account!.id],
+      );
+      const { departure } = person.rows[0] as { departure: string | null };
+      if (departure && data.endDate > departure) throw new HttpError(400, 'Cette période dépasse votre date de départ.');
       // Le calendrier ne change pas entre le décompte et l'enregistrement de la demande.
       await client.query('LOCK TABLE holidays IN SHARE MODE');
       const holidays = await client.query<{ day: string }>(

@@ -6,10 +6,20 @@ export interface User {
   jobTitle: string; mustChangePassword: boolean;
 }
 export interface Session { accessToken: string; user: User }
+export type ContractType = 'cdi' | 'cdd' | 'stage' | 'freelance';
+export interface Contract {
+  id: string; type: ContractType; startDate: string; endDate: string | null; trialEnd: string | null; note: string | null;
+}
+export interface Departure {
+  date: string; reason: 'demission' | 'licenciement' | 'fin_contrat' | 'fin_essai' | 'retraite' | 'autre';
+}
+export interface Deadline {
+  employeeId: string; employee: string; kind: 'depart' | 'fin' | 'essai' | 'fin_manquante'; day: string | null;
+}
 export interface Employee {
   id: string; matricule: string; firstName: string; lastName: string; email: string; phone: string | null;
   jobTitle: string; departmentId: string | null; department: string | null; managerId: string | null;
-  manager: string | null; role: Role; contract: 'cdi' | 'cdd' | 'stage' | 'freelance'; hireDate: string;
+  manager: string | null; role: Role; contract: ContractType; contractEnd: string | null; departureDate: string | null; hireDate: string;
   annualLeaveDays: number; isActive: boolean;
   birthDate?: string | null; address?: string | null; nationalId?: string | null; socialSecurity?: string | null;
   maritalStatus?: 'celibataire' | 'marie' | 'divorce' | 'veuf' | null; children?: number;
@@ -70,6 +80,8 @@ export interface Dashboard {
   pendingLeaves: number; departments: { name: string; count: number }[];
   trend: { day: string; present: number; absent: number }[];
   upcoming: { employeeId: string; employee: string; type: LeaveType; startDate: string; endDate: string }[];
+  /** Absent tant que l'API n'est pas à jour : l'interface peut être mise en ligne avant elle. */
+  deadlines?: Deadline[];
 }
 
 export class ApiError extends Error {

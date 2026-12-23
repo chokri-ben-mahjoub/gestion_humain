@@ -44,6 +44,13 @@ try {
         manager === null ? null : ids[manager], role, job === 'Stagiaire' ? 'stage' : 'cdi', day(-400 + i * 25), hash],
     );
     ids.push(rows[0].id);
+    // Trois échéances proches : fin de stage, fin de CDD et fin d'essai.
+    const type = job === 'Stagiaire' ? 'stage' : last === 'Jlassi' ? 'cdd' : 'cdi';
+    await pool.query(
+      'INSERT INTO contracts (employee_id, type, start_date, end_date, trial_end) VALUES ($1, $2, $3, $4, $5)',
+      [rows[0].id, type, day(-400 + i * 25), type === 'stage' ? day(12) : type === 'cdd' ? day(-3) : null,
+        last === 'Ferchichi' ? day(20) : null],
+    );
     await pool.query('UPDATE employees SET salary = $2 WHERE id = $1',
       [rows[0].id, role === 'admin_rh' ? 3500 : role === 'manager' ? 3000 : job === 'Stagiaire' ? 600 : 1800]);
   }

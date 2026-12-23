@@ -6,6 +6,8 @@ export interface PayInput {
   today: string;
   baseSalary: number;
   hireDate: string;
+  /** Dernier jour travaillé, si un départ est enregistré. */
+  departureDate: string | null;
   married: boolean;
   children: number;
   attendance: { day: string; status: string; checkIn: string | null; checkOut: string | null }[];
@@ -81,16 +83,19 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     holidayDays: 0, holidayHours: 0,
   };
   let beforeHire = 0;
+  let afterDeparture = 0;
   let workingDays = 0;
   let overtime = 0;
   let weekend = 0;
   let holiday = 0;
 
   for (const { day, weekend: isWeekend } of monthDays(input.month)) {
-    if (day < input.hireDate) {
+    const departed = input.departureDate !== null && day > input.departureDate;
+    if (day < input.hireDate || departed) {
       if (!isWeekend) {
         workingDays++;
-        beforeHire++;
+        if (departed) afterDeparture++;
+        else beforeHire++;
       }
       continue;
     }
@@ -133,7 +138,7 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
 
   // Un mois entièrement non travaillé retire tout le salaire, quel que soit son nombre de jours ouvrés ;
   // un mois partiel ne retire jamais davantage.
-  const off = beforeHire + counts.absentDays + counts.unpaidDays;
+  const off = beforeHire + afterDeparture + counts.absentDays + counts.unpaidDays;
   const offRate = off >= workingDays ? base / off : Math.min(dayRate, base / off);
 
   const earnings: Line[] = [{ label: 'Salaire de base', amount: round(base) }];
@@ -141,6 +146,7 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     if (n) earnings.push({ label, detail: `${n} j`, amount: -round(n * offRate) });
   };
   unworked('Avant la date d’embauche', beforeHire);
+  unworked('Après la date de départ', afterDeparture);
   unworked('Absences non justifiées', counts.absentDays);
   unworked('Congé sans solde', counts.unpaidDays);
   const extraHours = (label: string, hours: number, coefficient: number) => {

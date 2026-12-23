@@ -1,8 +1,12 @@
-import type { AttendanceStatus, LeaveStatus, LeaveType, Role } from './api';
+import type { AttendanceStatus, Departure, LeaveStatus, LeaveType, Role } from './api';
 import { locale, t } from './i18n';
 
 export const roles: Record<Role, string> = { admin_rh: t('Administrateur RH'), manager: t('Manager'), employe: t('Employé') };
 export const contracts = { cdi: t('CDI'), cdd: t('CDD'), stage: t('Stage'), freelance: t('Freelance') } as const;
+export const departureReasons: Record<Departure['reason'], string> = {
+  demission: t('Démission'), licenciement: t('Licenciement'), fin_contrat: t('Fin de contrat'),
+  fin_essai: t('Fin de période d’essai'), retraite: t('Retraite'), autre: t('Autre motif'),
+};
 export const maritalStatuses = { celibataire: t('Célibataire'), marie: t('Marié(e)'), divorce: t('Divorcé(e)'), veuf: t('Veuf / veuve') } as const;
 export const money = (value: number) =>
   new Intl.NumberFormat(locale === 'fr-FR' ? 'fr-TN' : locale, { style: 'currency', currency: 'TND' }).format(value);

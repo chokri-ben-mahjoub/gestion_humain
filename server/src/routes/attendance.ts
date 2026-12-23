@@ -38,6 +38,7 @@ export function attendanceRouter(pool: pg.Pool): Router {
          LEFT JOIN leave_requests l ON l.employee_id = e.id AND l.status = 'approuve'
               AND $2::date BETWEEN l.start_date AND l.end_date
         WHERE ${visible(req.account!, 1)} AND e.is_active AND e.hire_date <= $2
+          AND (e.departure_date IS NULL OR e.departure_date >= $2)
         ORDER BY e.last_name, e.first_name`,
       [req.account!.id, day],
     );

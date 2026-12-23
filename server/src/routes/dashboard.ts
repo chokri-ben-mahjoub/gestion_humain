@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type pg from 'pg';
 import { requireAuth, visible } from '../auth.js';
 import { now } from '../clock.js';
+import { deadlines } from './contracts.js';
 
 export function dashboardRouter(pool: pg.Pool): Router {
   const router = Router();
@@ -10,7 +11,9 @@ export function dashboardRouter(pool: pg.Pool): Router {
     const account = req.account!;
     const today = now().day;
     const scope = visible(account, 1);
-    const [figures, departments, trend, pending, away] = await Promise.all([
+    // $2 : aujourd'hui.
+    const employed = 'e.is_active AND (e.departure_date IS NULL OR e.departure_date >= $2::date)';
+    const [figures, departments, trend, pending, away, due] = await Promise.all([
       pool.query(
         `SELECT count(*)::int AS headcount,
                 count(*) FILTER (WHERE a.status IN ('present', 'retard', 'teletravail'))::int AS present,
@@ -21,14 +24,14 @@ export function dashboardRouter(pool: pg.Pool): Router {
            LEFT JOIN attendance a ON a.employee_id = e.id AND a.day = $2
            LEFT JOIN leave_requests l ON l.employee_id = e.id AND l.status = 'approuve'
                 AND $2::date BETWEEN l.start_date AND l.end_date
-          WHERE ${scope} AND e.is_active`,
+          WHERE ${scope} AND ${employed}`,
         [account.id, today],
       ),
       pool.query(
         `SELECT coalesce(d.name, 'Sans service') AS name, count(*)::int AS count
            FROM employees e LEFT JOIN departments d ON d.id = e.department_id
-          WHERE ${scope} AND e.is_active GROUP BY 1 ORDER BY 2 DESC, 1`,
-        [account.id],
+          WHERE ${scope} AND ${employed} GROUP BY 1 ORDER BY 2 DESC, 1`,
+        [account.id, today],
       ),
       // Les dix derniers jours ouvrés, hors jours fériés.
       pool.query(
@@ -58,6 +61,7 @@ export function dashboardRouter(pool: pg.Pool): Router {
           ORDER BY l.start_date LIMIT 8`,
         [account.id, today],
       ),
+      deadlines(pool, account, today),
     ]);
     res.json({
       today,
@@ -66,6 +70,7 @@ export function dashboardRouter(pool: pg.Pool): Router {
       departments: departments.rows,
       trend: trend.rows,
       upcoming: away.rows,
+      deadlines: due,
     });
   });
 

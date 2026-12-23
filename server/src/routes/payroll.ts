@@ -37,14 +37,17 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
   const settings = await loadSettings(db);
   const { rows: people } = await db.query(
     `SELECT e.id, e.matricule, e.first_name || ' ' || e.last_name AS name, e.job_title AS "jobTitle",
-            d.name AS department, e.hire_date AS "hireDate", e.national_id AS "nationalId",
+            d.name AS department, e.hire_date AS "hireDate",
+            e.departure_date AS "departureDate", e.national_id AS "nationalId",
             e.social_security AS "socialSecurity", e.marital_status = 'marie' AS married, e.children,
             e.salary::float8 AS "baseSalary", p.data AS saved
        FROM employees e
        LEFT JOIN departments d ON d.id = e.department_id
        LEFT JOIN payslips p ON p.employee_id = e.id AND p.month = $1
       WHERE ($2::uuid IS NULL OR e.id = $2)
-        AND (p.data IS NOT NULL OR (e.hire_date < $3::date + interval '1 month' AND (e.is_active OR EXISTS (
+        AND (p.data IS NOT NULL OR (e.hire_date < $3::date + interval '1 month'
+              AND (e.departure_date IS NULL OR e.departure_date >= $3::date)
+              AND (e.is_active OR e.departure_date IS NOT NULL OR EXISTS (
               SELECT 1 FROM attendance a WHERE a.employee_id = e.id
                  AND a.day >= $3::date AND a.day < $3::date + interval '1 month'))))
       ORDER BY e.last_name, e.first_name`,
@@ -85,7 +88,8 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       company: settings.company,
       employee,
       payslip: computePayslip({
-        month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate, married: !!married, children,
+        month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate,
+        departureDate: employee.departureDate, married: !!married, children,
         attendance: of(attendance.rows, id), leaves: of(leaves.rows, id), items: of(items.rows, id),
         holidays: holidays.rows.map((h) => h.day),
       }, settings),

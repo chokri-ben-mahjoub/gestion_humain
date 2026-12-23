@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Employee } from '../api';
 import { useAuth } from '../auth';
+import Contracts from '../components/Contracts';
 import Documents from '../components/Documents';
 import PhotoPicker from '../components/PhotoPicker';
 import ProfileFields from '../components/ProfileFields';
@@ -85,6 +86,7 @@ export default function Compte() {
         )}</Loaded>
         <section className="space-y-4">
           <Loaded query={me}>{(e) => <ProfileForm employee={e} />}</Loaded>
+          <div className="card"><h2 className="mb-4 text-lg font-extrabold">{t('Mes contrats')}</h2><Contracts employeeId={user!.id} /></div>
           <div className="card"><h2 className="mb-4 text-lg font-extrabold">{t('Mes documents')}</h2><Documents employeeId={user!.id} /></div>
           <div className="card"><h2 className="mb-4 text-lg font-extrabold">{t('Sécurité')}</h2><PasswordForm /></div>
           <button type="button" onClick={signOut} className="btn-danger w-full lg:hidden">{t('Se déconnecter')}</button>
