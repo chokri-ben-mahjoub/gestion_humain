@@ -7,6 +7,7 @@ export const departureReasons: Record<Departure['reason'], string> = {
   demission: t('Démission'), licenciement: t('Licenciement'), fin_contrat: t('Fin de contrat'),
   fin_essai: t('Fin de période d’essai'), retraite: t('Retraite'), autre: t('Autre motif'),
 };
+export const loanKinds = { avance: t('Avance sur salaire'), pret: t('Prêt') } as const;
 export const maritalStatuses = { celibataire: t('Célibataire'), marie: t('Marié(e)'), divorce: t('Divorcé(e)'), veuf: t('Veuf / veuve') } as const;
 export const money = (value: number) =>
   new Intl.NumberFormat(locale === 'fr-FR' ? 'fr-TN' : locale, { style: 'currency', currency: 'TND' }).format(value);

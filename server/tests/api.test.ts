@@ -216,7 +216,7 @@ describe('calcul de paie', () => {
   // Juin 2026 : 22 jours ouvrés, le 1er est un lundi.
   const input = (extra: Partial<PayInput> = {}): PayInput => ({
     month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', departureDate: null, married: false, children: 0,
-    attendance: [], leaves: [], items: [], holidays: [], ...extra,
+    attendance: [], leaves: [], items: [], loans: [], holidays: [], ...extra,
   });
   const at = (day: string, status = 'present', checkIn: string | null = '08:00', checkOut: string | null = '17:00') =>
     ({ day, status, checkIn, checkOut });
@@ -273,6 +273,12 @@ describe('calcul de paie', () => {
     expect(slip.earnings.map((l) => [l.label, l.amount])).toEqual([['Salaire de base', 2200], ['Après la date de départ', -700]]);
     expect(slip.counts.absentDays).toBe(0);
     expect(computePayslip(input({ departureDate: '2026-05-31' }), DEFAULT_SETTINGS).gross).toBe(0);
+  });
+  it('retient les mensualités sans rendre le net négatif', () => {
+    const loans: PayInput['loans'] = [{ id: 'a', kind: 'avance', due: 1000 }, { id: 'b', kind: 'pret', due: 1000 }, { id: 'c', kind: 'pret', due: 5 }];
+    const slip = computePayslip(input({ loans }), DEFAULT_SETTINGS);
+    expect(slip.repayments).toEqual([{ loanId: 'a', amount: 1000 }, { loanId: 'b', amount: 660.993 }]);
+    expect(slip.net).toBe(0);
   });
   it('ajoute primes et retenues', () => {
     const slip = computePayslip(input({ items: [
@@ -357,6 +363,79 @@ describe('salaire et documents', () => {
     const remove = (who: string) => request(app).delete(`/api/documents/${doc.id}`).set('Authorization', `Bearer ${tokens[who]}`);
     expect((await remove('membre')).status).toBe(403);
     expect((await remove('admin')).status).toBe(204);
+  });
+});
+
+describe('avances et prêts', () => {
+  const list = async (who: string, scope = 'miennes') => (await as(who).get(`/api/loans?scope=${scope}`)).body;
+  const slip = (month: string) => `/api/payroll/${ids.emprunt}/${month}`;
+  const detail = async (month: string) => (await as('admin').get(slip(month))).body;
+  const remove = (who: string, path: string) => request(app).delete(path).set('Authorization', `Bearer ${tokens[who]}`);
+  let loan: string;
+
+  it('réserve la décision et la vue d’ensemble aux RH', async () => {
+    await create('emprunt', { salary: 2200 });
+    expect((await as('emprunt').post('/api/loans', { kind: 'pret', amount: 0 })).status).toBe(400);
+    expect((await as('emprunt').post('/api/loans', { kind: 'pret', amount: 50, employeeId: ids.membre })).status).toBe(403);
+    loan = (await as('emprunt').post('/api/loans', { kind: 'pret', amount: 500, reason: 'Travaux' })).body.id;
+    expect((await as('emprunt').post('/api/loans', { kind: 'avance', amount: 50 })).status).toBe(409);
+    const plan = { decision: 'approuve', installment: 200, firstMonth: '2026-04' };
+    for (const who of ['chef', 'emprunt']) {
+      expect((await as(who).post(`/api/loans/${loan}/decision`, plan)).status).toBe(403);
+      expect((await as(who).get('/api/loans?scope=toutes')).status).toBe(403);
+    }
+    expect(await list('chef')).toEqual([]);
+    expect((await as('chef').post(`/api/loans/${loan}/cancel`)).status).toBe(404);
+    expect((await as('admin').post(`/api/loans/${loan}/decision`, { decision: 'approuve' })).status).toBe(400);
+    expect((await as('admin').post(`/api/loans/${loan}/decision`, { ...plan, installment: 501 })).status).toBe(400);
+    expect((await as('admin').post(`/api/loans/${loan}/decision`, plan)).status).toBe(204);
+    expect((await as('admin').post(`/api/loans/${loan}/decision`, plan)).status).toBe(409);
+    expect((await as('emprunt').post(`/api/loans/${loan}/cancel`)).status).toBe(409);
+  });
+  it('rembourse à la validation des fiches, et le mois annulé redevient dû', async () => {
+    expect((await detail('2026-03')).payslip.repayments).toEqual([]);
+    expect(await detail('2026-04')).toMatchObject({ loanBalance: 300, payslip: { repayments: [{ loanId: loan, amount: 200 }] } });
+    for (const m of ['2026-04', '2026-05']) expect((await as('admin').post(`${slip(m)}/validate`)).status).toBe(204);
+    expect((await list('emprunt'))[0]).toMatchObject({ remaining: 100, repayments: [{ month: '2026-04' }, { month: '2026-05' }] });
+    // La dernière mensualité se limite au reste.
+    expect(await detail('2026-06')).toMatchObject({ loanBalance: 0, payslip: { repayments: [{ amount: 100 }] } });
+    expect((await detail('2026-05')).loanBalance).toBe(100);
+    expect((await remove('admin', `${slip('2026-04')}/validate`)).status).toBe(204);
+    expect((await list('emprunt'))[0].remaining).toBe(300);
+    expect((await as('admin').post(`${slip('2026-04')}/validate`)).status).toBe(204);
+  });
+  it('accepte un versement direct dans la limite du reste', async () => {
+    const pay = (amount: number) => as('admin').post(`/api/loans/${loan}/repayments`, { amount });
+    expect((await as('emprunt').post(`/api/loans/${loan}/repayments`, { amount: 10 })).status).toBe(403);
+    expect((await pay(100.001)).status).toBe(400);
+    expect((await pay(100)).status).toBe(204);
+    expect((await detail('2026-06')).payslip.repayments).toEqual([]);
+    const [{ remaining, repayments }] = await list('emprunt');
+    expect(remaining).toBe(0);
+    const direct = repayments.find((r: { month: string | null }) => !r.month).id;
+    const withheld = repayments.find((r: { month: string | null }) => r.month).id;
+    expect((await remove('admin', `/api/loans/repayments/${withheld}`)).status).toBe(404);
+    expect((await remove('admin', `/api/loans/repayments/${direct}`)).status).toBe(204);
+    expect((await as('admin').put(`/api/loans/${loan}/plan`, { installment: 40, firstMonth: '2026-07' })).status).toBe(204);
+    expect((await detail('2026-06')).payslip.repayments).toEqual([]);
+    expect((await detail('2026-07')).payslip.repayments[0].amount).toBe(40);
+  });
+  it('n’accorde pas trop quand deux mois sont validés en même temps', async () => {
+    await as('admin').put(`/api/loans/${loan}/plan`, { installment: 100, firstMonth: '2026-07' });
+    const done = await Promise.all(['2026-07', '2026-08'].map((m) => as('admin').post(`${slip(m)}/validate`)));
+    expect(done.map((r) => r.status)).toEqual([204, 204]);
+    expect((await list('emprunt'))[0].remaining).toBe(0);
+  });
+  it('laisse les RH annuler un accord jamais remboursé et signale la dernière paie', async () => {
+    const make = async () => (await as('admin').post('/api/loans', { kind: 'avance', amount: 3000, employeeId: ids.emprunt })).body.id;
+    const plan = { decision: 'approuve', installment: 100, firstMonth: '2026-09' };
+    const first = await make();
+    expect((await as('admin').post(`/api/loans/${first}/decision`, plan)).status).toBe(204);
+    expect((await as('admin').post(`/api/loans/${first}/cancel`)).status).toBe(204);
+    expect((await as('admin').post(`/api/loans/${loan}/cancel`)).status).toBe(409);
+    await as('admin').post(`/api/loans/${await make()}/decision`, plan);
+    await as('admin').put(`/api/contracts/employee/${ids.emprunt}/departure`, { date: '2026-09-30', reason: 'demission' });
+    expect(await detail('2026-09')).toMatchObject({ lastPayslip: true, loanBalance: 2900 });
   });
 });
 
