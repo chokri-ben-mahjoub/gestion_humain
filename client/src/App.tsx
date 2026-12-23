@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-route
 import type { Role, User } from './api';
 import { useAuth } from './auth';
 import Icon, { type IconName } from './components/Icon';
-import { Avatar } from './components/ui';
+import { Avatar, Modal } from './components/ui';
 import Langue from './components/Langue';
 import Notifications from './components/Notifications';
 import { roles } from './format';
@@ -13,6 +13,7 @@ import Conges from './pages/Conges';
 import Connexion from './pages/Connexion';
 import Demandes from './pages/Demandes';
 import Employes from './pages/Employes';
+import Evaluations from './pages/Evaluations';
 import Paie from './pages/Paie';
 import Planning from './pages/Planning';
 import Presences from './pages/Presences';
@@ -32,6 +33,7 @@ const pages: { path: string; label: (role: Role) => string; icon: IconName; role
   { path: '/presences', label: () => t('Présences'), icon: 'clock', roles: everyone, element: <Presences /> },
   { path: '/paie', label: () => t('Paie'), icon: 'money', roles: everyone, element: <Paie /> },
   { path: '/demandes', label: () => t('Demandes'), icon: 'document', roles: everyone, element: <Demandes /> },
+  { path: '/evaluations', label: () => t('Évaluations'), icon: 'star', roles: everyone, element: <Evaluations /> },
 ];
 
 function Home() {
@@ -53,6 +55,42 @@ function ThemeButton({ className }: { className: string }) {
       aria-label={dark ? t('Passer au thème clair') : t('Passer au thème sombre')}>
       <Icon name={dark ? 'sun' : 'moon'} />
     </button>
+  );
+}
+
+/** Barre du bas, sur téléphone. Au-delà de sept pages, les dernières passent dans « Plus ». */
+function BottomBar({ pages: all, role }: { pages: typeof pages; role: Role }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const shown = all.length > 7 ? all.slice(0, 6) : all;
+  const rest = all.slice(shown.length);
+  const item = (active: boolean) => `flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-bold ${active ? 'bg-forest text-lime' : 'text-muted'}`;
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-0.5 border-t border-line bg-surface px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+      {shown.map((p) => (
+        <NavLink key={p.path} to={p.path} end={p.path === '/'} className={({ isActive }) => item(isActive)}>
+          <Icon name={p.icon} /><span className="max-w-full truncate">{p.label(role)}</span>
+        </NavLink>
+      ))}
+      {rest.length > 0 && (
+        <button type="button" onClick={() => setOpen(true)} className={item(rest.some((p) => p.path === pathname))}>
+          <Icon name="more" /><span className="max-w-full truncate">{t('Plus')}</span>
+        </button>
+      )}
+      {open && (
+        <Modal title={t('Autres pages')} onClose={() => setOpen(false)}>
+          <ul className="space-y-2">
+            {rest.map((p) => (
+              <li key={p.path}>
+                <Link to={p.path} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl bg-soft p-4 font-bold">
+                  <Icon name={p.icon} />{p.label(role)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+    </nav>
   );
 }
 
@@ -111,14 +149,7 @@ function Shell({ user }: { user: User }) {
         </Routes>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-0.5 border-t border-line bg-surface px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
-        {allowed.map((p) => (
-          <NavLink key={p.path} to={p.path} end={p.path === '/'}
-            className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-bold ${isActive ? 'bg-forest text-lime' : 'text-muted'}`}>
-            <Icon name={p.icon} /><span className="max-w-full truncate">{p.label(user.role)}</span>
-          </NavLink>
-        ))}
-      </nav>
+      <BottomBar pages={allowed} role={user.role} />
     </div>
   );
 }

@@ -91,6 +91,22 @@ export interface AdminRequest {
   /** Présente quand un document a été établi. */
   reference: string | null;
 }
+export interface Review {
+  id: string; kind: 'annuel' | 'essai' | 'suivi'; day: string; status: 'preparation' | 'partagee' | 'terminee';
+  reviewer: string | null; selfReview: string | null;
+  /** Vides pour la personne évaluée tant que l'évaluation n'est pas partagée. */
+  strengths: string | null; improvements: string | null; summary: string | null; rating: number | null;
+  employeeComment: string | null; completedOn: string | null;
+}
+export interface Objective {
+  id: string; title: string; dueOn: string | null; status: 'en_cours' | 'atteint' | 'partiel' | 'non_atteint';
+}
+export interface PersonReviews { canReview: boolean; reviews: Review[]; objectives: Objective[] }
+/** Personne à évaluer et sa dernière évaluation, s'il y en a une. */
+export interface ReviewedPerson {
+  id: string; name: string; jobTitle: string; kind: Review['kind'] | null; day: string | null;
+  status: Review['status'] | null; rating: number | null; objectives: number;
+}
 /** Demande concernée par une notification. */
 type NotifiedRequest =
   | { about: 'conge'; type: LeaveType; startDate: string; endDate: string }
@@ -101,6 +117,7 @@ export type Notification = { id: string; read: boolean; day: string } & (
   | { kind: 'demande'; data: NotifiedRequest & { employee: string } }
   | { kind: 'decision'; data: NotifiedRequest & { status: 'approuve' | 'refuse' | 'annule' } }
   | { kind: 'paie'; data: { month: string } }
+  | { kind: 'evaluation'; data: { step: 'ouverte' | 'partagee' | 'terminee'; employee: string } }
   | { kind: 'echeance'; data: Deadline }
 );
 export interface PayrollSettings {

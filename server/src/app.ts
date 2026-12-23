@@ -20,6 +20,7 @@ import { loansRouter } from './routes/loans.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { payrollRouter } from './routes/payroll.js';
 import { requestsRouter } from './routes/requests.js';
+import { reviewsRouter } from './routes/reviews.js';
 
 export function createApp(pool: pg.Pool) {
   const app = express();
@@ -58,6 +59,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/notifications', notificationsRouter(pool));
   app.use('/api/payroll', payrollRouter(pool));
   app.use('/api/requests', requestsRouter(pool));
+  app.use('/api/reviews', reviewsRouter(pool));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ message: 'Ressource introuvable' });

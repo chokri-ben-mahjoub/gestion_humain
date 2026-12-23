@@ -48,3 +48,16 @@ export async function notifyPayslip(db: Db, employeeId: string, month: string): 
     [employeeId, payslipSource(employeeId, month), JSON.stringify({ month })],
   );
 }
+
+/** Prévient de l'étape atteinte par une évaluation ; remplace l'annonce de l'étape précédente. */
+export async function notifyReview(
+  db: Db, id: string, recipientId: string | null, step: 'ouverte' | 'partagee' | 'terminee', employee: string,
+): Promise<void> {
+  const source = `evaluation:${id}`;
+  await clearNotifications(db, source);
+  if (!recipientId) return;
+  await db.query(
+    `INSERT INTO notifications (employee_id, kind, source, data) VALUES ($1, 'evaluation', $2, $3) ON CONFLICT DO NOTHING`,
+    [recipientId, source, JSON.stringify({ step, employee })],
+  );
+}

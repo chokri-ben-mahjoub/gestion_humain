@@ -22,6 +22,8 @@ erDiagram
   employees ||--o{ admin_requests : "demande"
   employees ||--o{ payslips : "fiches validées"
   employees ||--o{ notifications : "reçoit"
+  employees ||--o{ reviews : "évalué par"
+  employees ||--o{ objectives : "objectifs"
 ```
 
 | Table | Contenu principal |
@@ -40,6 +42,8 @@ erDiagram
 | `expenses` | notes de frais : dépense, reçu joint, décision, remboursement (paie ou versement direct) |
 | `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
 | `payslips` | copie figée de chaque fiche validée |
+| `reviews` | évaluations : auto-évaluation, avis et appréciation de l'évaluateur, confirmation |
+| `objectives` | objectifs d'une personne et leur résultat |
 | `notifications` | ce qui est annoncé à chaque personne, lu ou non |
 
 Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
@@ -59,6 +63,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
 | Notes de frais (onglet de Paie) | valider, suivre | les siennes | les siennes |
 | Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
+| Évaluations | toutes, sauf la sienne en tant qu'évaluateur | évaluer son équipe | les siennes |
 | Notifications (cloche) | demandes à traiter, échéances, réponses reçues | congés de son équipe, échéances, réponses reçues | réponses reçues |
 | Mon compte | oui | oui | oui |
 
@@ -80,6 +85,13 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - La réponse, la fiche de paie validée et l'annulation par les RH sont annoncées à l'intéressé. Personne n'est averti de sa propre action.
 - Une demande traitée ou annulée disparaît des notifications de ceux qui devaient la traiter ; une fiche dont la validation est annulée, de celles de l'employé.
 - Les échéances suivent celles du tableau de bord : elles apparaissent 30 jours avant et disparaissent une fois réglées.
+
+## Évaluations
+
+- Le responsable direct ou les RH ouvrent l'évaluation ; personne ne s'évalue soi-même. Une seule évaluation ouverte par personne.
+- En préparation, la personne écrit son auto-évaluation, lisible aussitôt par l'évaluateur et les RH. Elle ne voit la partie de l'évaluateur qu'après le partage.
+- Le partage exige une appréciation (1 à 5) et un avis général, et fige les deux parties. L'évaluateur peut reprendre la rédaction tant que la personne n'a pas confirmé sa lecture ; ensuite l'évaluation est définitive.
+- Les objectifs appartiennent à la personne et se suivent d'une évaluation à l'autre. Un nouveau responsable voit l'historique.
 
 ## Demandes administratives
 
