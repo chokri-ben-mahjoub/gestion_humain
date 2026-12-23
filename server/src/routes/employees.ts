@@ -1,10 +1,12 @@
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { page, requireAuth, visible, type Account } from '../auth.js';
+import { CONTRACTS, MARITAL, ROLES, sendExcel, sheet, type Column } from '../excel.js';
 import { HttpError } from '../errors.js';
+import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { record, recordChanges, snapshot } from '../history.js';
 import { checkContract } from './contracts.js';
@@ -78,6 +80,25 @@ function redact(account: Account, row: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(row).filter(([key]) => !PRIVATE.includes(key)));
 }
 
+type Row = Record<string, string | number | null>;
+const text = (title: string, key: string, width = 18): Column<Row> => ({ title, width, value: (e) => e[key] });
+const date = (title: string, key: string): Column<Row> => ({ title, width: 13, kind: 'date', value: (e) => e[key] });
+const PUBLIC_COLUMNS: Column<Row>[] = [
+  text('Matricule', 'matricule', 12), text('Nom', 'lastName'), text('Prénom', 'firstName'), text('E-mail', 'email', 30),
+  text('Téléphone', 'phone'), text('Poste', 'jobTitle', 24), text('Service', 'department'), text('Responsable', 'manager', 24),
+  { title: 'Rôle', width: 18, value: (e) => ROLES[e.role!] }, { title: 'Contrat', width: 11, value: (e) => CONTRACTS[e.contract!] },
+  date('Fin de contrat', 'contractEnd'), date('Embauche', 'hireDate'), date('Départ', 'departureDate'),
+  { title: 'Congés par an', width: 10, kind: 'number', value: (e) => e.annualLeaveDays },
+  { title: 'Compte', width: 11, value: (e) => (e.isActive ? 'Actif' : 'Désactivé') },
+];
+const PRIVATE_COLUMNS: Column<Row>[] = [
+  { title: 'Salaire mensuel brut', width: 14, kind: 'money', value: (e) => e.salary }, text('N° CIN', 'nationalId', 13),
+  text('N° CNSS', 'socialSecurity', 15), date('Naissance', 'birthDate'),
+  { title: 'Situation familiale', width: 14, value: (e) => e.maritalStatus && MARITAL[e.maritalStatus] },
+  { title: 'Enfants', width: 9, kind: 'number', value: (e) => e.children }, text('Adresse', 'address', 32),
+  text('Contact d’urgence', 'emergencyName', 22), text('Tél. d’urgence', 'emergencyPhone'),
+];
+
 /** Mot de passe provisoire sans caractères ambigus. */
 function temporaryPassword(): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -87,7 +108,8 @@ function temporaryPassword(): string {
 export function employeesRouter(pool: pg.Pool): Router {
   const router = Router();
 
-  router.get('/', page('employes'), requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+  /** Personnes visibles qui répondent aux filtres, sans les données que le compte ne peut pas voir. */
+  async function search(req: Request) {
     const query = z.object({
       search: z.string().trim().max(100).default(''),
       department: optionalId,
@@ -109,7 +131,16 @@ export function employeesRouter(pool: pg.Pool): Router {
     const { rows } = await pool.query(
       `SELECT ${FIELDS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY e.last_name, e.first_name`, params,
     );
-    res.json(rows.map((row) => redact(req.account!, row)));
+    return rows.map((row) => redact(req.account!, row));
+  }
+
+  router.get('/', page('employes'), requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    res.json(await search(req));
+  });
+
+  router.get('/export', page('employes'), requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const columns = req.account!.role === 'admin_rh' ? [...PUBLIC_COLUMNS, ...PRIVATE_COLUMNS] : PUBLIC_COLUMNS;
+    await sendExcel(res, `employes-${now().day}.xlsx`, [sheet('Employés', columns, (await search(req)) as Row[])]);
   });
 
   /** Photos des personnes visibles, chargées une seule fois par l'interface. */

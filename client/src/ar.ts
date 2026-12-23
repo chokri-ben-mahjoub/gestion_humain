@@ -500,4 +500,7 @@ export const ar: Record<string, string> = {
   'Par {name}': 'بواسطة {name}',
   'Employé supprimé': 'موظف محذوف',
   'Les actions sont enregistrées à partir de la mise en place de l’historique.': 'تُسجَّل العمليات ابتداء من تفعيل السجل.',
+  'Excel': 'Excel',
+  'Excel de {month}': 'Excel {month}',
+  'Année à exporter': 'سنة التصدير',
 };

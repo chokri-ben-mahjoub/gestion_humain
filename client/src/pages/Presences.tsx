@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api, type AttendanceStatus, type DayPerson, type Entry } from '../api';
 import { useAuth } from '../auth';
+import ExportButton from '../components/ExportButton';
 import Icon from '../components/Icon';
 import PointageCard from '../components/PointageCard';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
@@ -51,6 +52,7 @@ function TeamSheet() {
         <input className="input !w-auto" type="date" aria-label={t('Jour affiché')} value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
         <span className="font-semibold text-muted first-letter:uppercase">{weekDate(day)}</span>
         {query.data?.holiday && <Badge tone="info">{t('Férié : {name}', { name: t(query.data.holiday) })}</Badge>}
+        <span className="ms-auto"><ExportButton path={`/attendance/export?month=${day.slice(0, 7)}`} filename={`presences-${day.slice(0, 7)}.xlsx`} label={t('Excel de {month}', { month: monthName(day.slice(0, 7)) })} /></span>
       </div>
       <Loaded query={query}>{({ people, holiday }) => people.length === 0 ? <Empty>{t('Personne à afficher pour ce jour.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">

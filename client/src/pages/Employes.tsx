@@ -3,9 +3,10 @@ import { useDeferredValue, useState } from 'react';
 import { api, type Department, type Employee } from '../api';
 import { useAuth } from '../auth';
 import EmployeeForm from '../components/EmployeeForm';
+import ExportButton from '../components/ExportButton';
 import Icon from '../components/Icon';
 import { Avatar, Badge, Empty, Loaded, PageTitle, Segmented } from '../components/ui';
-import { contracts, fullDate, roles } from '../format';
+import { contracts, fullDate, roles, today } from '../format';
 import { t } from '../i18n';
 
 export default function Employes() {
@@ -16,15 +17,17 @@ export default function Employes() {
   const [edited, setEdited] = useState<Employee | null | undefined>(undefined);
   const term = useDeferredValue(search);
   const departments = useQuery({ queryKey: ['departments'], queryFn: () => api<Department[]>('/departments') });
+  const filters = new URLSearchParams({ search: term, department, status });
   const query = useQuery({
     queryKey: ['employees', term, department, status],
-    queryFn: () => api<Employee[]>(`/employees?${new URLSearchParams({ search: term, department, status })}`),
+    queryFn: () => api<Employee[]>(`/employees?${filters}`),
     placeholderData: keepPreviousData,
   });
 
   return (
     <>
       <PageTitle title={admin ? t('Employés') : t('Mon équipe')} subtitle={query.data && t('{n} personne(s)', { n: query.data.length })}>
+        <ExportButton path={`/employees/export?${filters}`} filename={`employes-${today()}.xlsx`} />
         {admin && <button type="button" className="btn-primary" onClick={() => setEdited(null)}><Icon name="plus" className="size-4" />{t('Ajouter un employé')}</button>}
       </PageTitle>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">

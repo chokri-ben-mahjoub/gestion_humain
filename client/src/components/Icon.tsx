@@ -8,6 +8,7 @@ const paths = {
   money: 'M3 6h18v12H3V6ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6.5 9.5v.1M17.5 14.5v.1',
   document: 'M6 3h8l5 5v13H6V3ZM14 3v5h5M9 13h7M9 17h5',
   logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+  download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   lock: 'M5 11h14v10H5V11ZM8 11V7.5a4 4 0 0 1 8 0V11M12 15v2',
   plus: 'M12 5v14M5 12h14',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
