@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import type pg from 'pg';
 import { ZodError } from 'zod';
+import { now } from './clock.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { attendanceRouter } from './routes/attendance.js';
@@ -27,6 +28,8 @@ export function createApp(pool: pg.Pool) {
   app.use('/api', (_req, res, next) => {
     // Données personnelles : jamais mises en cache par un intermédiaire.
     res.set('Cache-Control', 'no-store');
+    // L'interface se règle sur ce jour, pas sur l'horloge de l'appareil.
+    res.set('X-Server-Day', now().day);
     next();
   });
 
