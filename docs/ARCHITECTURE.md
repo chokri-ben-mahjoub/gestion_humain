@@ -86,6 +86,12 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
 
+## Exports Excel
+
+- Employés (selon les filtres affichés), Congés (une année), Présences (un mois, avec le total par personne) et Paie du mois (RH seulement, avec les totaux). Fichiers en français, comme les PDF (`server/src/excel.ts`).
+- Chaque fichier contient ce que le compte voit à l'écran : un manager n'a que son équipe, sans salaire ni données personnelles.
+- La paie exportée mêle fiches validées et brouillons ; la colonne « État » les distingue.
+
 ## Notifications
 
 - Dans l'application seulement, relues chaque minute tant que l'onglet est affiché. Aucun e-mail.

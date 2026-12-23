@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, type PayDetail, type PayItem, type PayLine, type PayRow } from '../api';
 import { useAuth } from '../auth';
+import ExportButton from '../components/ExportButton';
 import Expenses, { useExpenses } from '../components/Expenses';
 import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
@@ -181,6 +182,7 @@ function MonthSheet() {
         <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois précédent')} onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
         <span className="min-w-36 text-center font-extrabold first-letter:uppercase">{monthName(month)}</span>
         <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois suivant')} disabled={month >= today().slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
+        <span className="ms-auto"><ExportButton path={`/payroll/export?month=${month}`} filename={`paie-${month}.xlsx`} /></span>
       </div>
       <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>{t('Personne à payer ce mois-là.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">

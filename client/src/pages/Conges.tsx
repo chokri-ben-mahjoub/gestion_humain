@@ -3,17 +3,21 @@ import { useState } from 'react';
 import { api, type Leave } from '../api';
 import { useAuth } from '../auth';
 import BalanceCard from '../components/BalanceCard';
+import ExportButton from '../components/ExportButton';
 import Holidays from '../components/Holidays';
 import Icon from '../components/Icon';
 import LeaveCard from '../components/LeaveCard';
 import LeaveForm from '../components/LeaveForm';
 import { Empty, Loaded, PageTitle, Segmented, useStartView } from '../components/ui';
+import { today } from '../format';
 import { t } from '../i18n';
 
 export default function Conges() {
   const lead = useAuth().user!.role !== 'employe';
   const [scope, setScope] = useState<'equipe' | 'miennes' | 'feries'>(useStartView(lead ? ['equipe', 'miennes'] : ['miennes']));
   const [status, setStatus] = useState<'en_attente' | ''>('');
+  const thisYear = Number(today().slice(0, 4));
+  const [year, setYear] = useState(thisYear);
   const [creating, setCreating] = useState(false);
   const query = useQuery({
     queryKey: ['leaves', scope, status],
@@ -30,6 +34,14 @@ export default function Conges() {
           ...(lead ? [['equipe', t('Équipe')] as ['equipe', string]] : []), ['miennes', t('Mes demandes')], ['feries', t('Jours fériés')],
         ]} />
         {scope !== 'feries' && <Segmented value={status} onChange={setStatus} options={[['', t('Toutes')], ['en_attente', t('En attente')]]} />}
+        {scope === 'equipe' && (
+          <div className="flex gap-2 sm:ms-auto">
+            <select className="input !w-auto" aria-label={t('Année à exporter')} value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {[1, 0, -1, -2, -3].map((n) => <option key={n} value={thisYear + n}>{thisYear + n}</option>)}
+            </select>
+            <ExportButton path={`/leaves/export?year=${year}`} filename={`conges-${year}.xlsx`} />
+          </div>
+        )}
       </div>
       {scope === 'feries' ? <Holidays /> : <div className={scope === 'miennes' ? 'grid items-start gap-4 lg:grid-cols-[20rem_1fr]' : ''}>
         {scope === 'miennes' && <BalanceCard />}

@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { manages, requireAuth, visible } from '../auth.js';
 import { now } from '../clock.js';
+import { ATTENDANCE, sendExcel, sheet } from '../excel.js';
 import { HttpError } from '../errors.js';
 import { isoDate, month, optionalText, uuid } from '../validation.js';
 
@@ -49,6 +50,42 @@ export function attendanceRouter(pool: pg.Pool): Router {
         ...row, day, canEdit: manages(req.account!, { id: row.employeeId, managerId }),
       })),
     });
+  });
+
+  /** Saisies du mois et leur total par personne. */
+  router.get('/export', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const value = month.parse(req.query.month);
+    const { rows } = await pool.query(
+      `SELECT e.matricule, e.first_name || ' ' || e.last_name AS employee, d.name AS department, ${COLUMNS}
+         FROM attendance a JOIN employees e ON e.id = a.employee_id
+         LEFT JOIN departments d ON d.id = e.department_id
+        WHERE ${visible(req.account!, 1)} AND a.day >= $2::date AND a.day < $2::date + interval '1 month'
+        ORDER BY e.last_name, e.first_name, e.id, a.day`,
+      [req.account!.id, `${value}-01`],
+    );
+    const people = [...new Map(rows.map((r) => [r.matricule, r])).values()];
+    const count = (matricule: string, status: string) => rows.filter((r) => r.matricule === matricule && r.status === status).length;
+    const person = [
+      { title: 'Matricule', width: 12, value: (r: (typeof rows)[0]) => r.matricule },
+      { title: 'Employé', width: 26, value: (r: (typeof rows)[0]) => r.employee },
+      { title: 'Service', width: 18, value: (r: (typeof rows)[0]) => r.department },
+    ];
+    await sendExcel(res, `presences-${value}.xlsx`, [
+      sheet('Présences', [
+        ...person,
+        { title: 'Jour', width: 13, kind: 'date', value: (r) => r.day },
+        { title: 'Statut', width: 13, value: (r) => ATTENDANCE[r.status] },
+        { title: 'Arrivée', width: 10, value: (r) => r.checkIn },
+        { title: 'Départ', width: 10, value: (r) => r.checkOut },
+        { title: 'Note', width: 32, value: (r) => r.note },
+      ], rows),
+      sheet('Total par personne', [
+        ...person,
+        ...Object.entries(ATTENDANCE).map(([status, title]) => ({
+          title, width: 12, kind: 'number' as const, value: (r: (typeof rows)[0]) => count(r.matricule, status),
+        })),
+      ], people),
+    ]);
   });
 
   router.put('/', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {

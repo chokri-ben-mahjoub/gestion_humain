@@ -5,6 +5,7 @@ import { page, manages, requireAuth, visible, type Account } from '../auth.js';
 import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { workingDays } from '../days.js';
+import { LEAVES, LEAVE_STATUSES, sendExcel, sheet } from '../excel.js';
 import { HttpError } from '../errors.js';
 import { clearNotifications, notifyDecision, notifyRequest } from '../notify.js';
 import { isoDate, month, optionalText, uuid } from '../validation.js';
@@ -76,6 +77,30 @@ export function leavesRouter(pool: pg.Pool): Router {
       ...leave,
       canDecide: leave.status === 'en_attente' && canDecide(account, { id: leave.employeeId, managerId }),
     })));
+  });
+
+  /** Demandes de l'année, tous statuts, des personnes visibles. */
+  router.get('/export', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const year = z.coerce.number('Année invalide.').int().min(2000, 'Année invalide.').max(2100, 'Année invalide.').parse(req.query.year);
+    const { rows } = await pool.query(
+      `SELECT ${FIELDS}, e.matricule, d.name AS department ${FROM} LEFT JOIN departments d ON d.id = e.department_id
+        WHERE ${visible(req.account!, 1)} AND l.start_date <= make_date($2, 12, 31) AND l.end_date >= make_date($2, 1, 1)
+        ORDER BY l.start_date, e.last_name, e.first_name`,
+      [req.account!.id, year],
+    );
+    await sendExcel(res, `conges-${year}.xlsx`, [sheet('Congés', [
+      { title: 'Matricule', width: 12, value: (l) => l.matricule },
+      { title: 'Employé', width: 26, value: (l) => l.employee },
+      { title: 'Service', width: 18, value: (l) => l.department },
+      { title: 'Type', width: 15, value: (l) => LEAVES[l.type] },
+      { title: 'Début', width: 13, kind: 'date', value: (l) => l.startDate },
+      { title: 'Fin', width: 13, kind: 'date', value: (l) => l.endDate },
+      { title: 'Jours ouvrés', width: 9, kind: 'number', value: (l) => l.days },
+      { title: 'Statut', width: 13, value: (l) => LEAVE_STATUSES[l.status] },
+      { title: 'Motif', width: 32, value: (l) => l.reason },
+      { title: 'Traité par', width: 24, value: (l) => l.decidedBy },
+      { title: 'Commentaire', width: 32, value: (l) => l.decisionComment },
+    ], rows)]);
   });
 
   router.get('/balance', requireAuth(pool), async (req, res) => {

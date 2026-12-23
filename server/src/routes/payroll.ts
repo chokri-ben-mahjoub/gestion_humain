@@ -4,9 +4,10 @@ import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
+import { sendExcel, sheet, type Column } from '../excel.js';
 import { HttpError } from '../errors.js';
 import { clearNotifications, notifyPayslip, payslipSource } from '../notify.js';
-import { computePayslip } from '../payroll/compute.js';
+import { computePayslip, type Line } from '../payroll/compute.js';
 import { renderPayslip, type Sheet } from '../payroll/pdf.js';
 import { loadSettings, settingsSchema } from '../payroll/settings.js';
 import { month, uuid } from '../validation.js';
@@ -143,6 +144,33 @@ export function payrollRouter(pool: pg.Pool): Router {
       employeeId: s.employeeId, employee: s.employee.name, jobTitle: s.employee.jobTitle, validated: s.validated,
       noSalary: s.noSalary, net: s.payslip.net, currency: s.payslip.currency,
     })));
+  });
+
+  /** La paie du mois avec ses totaux ; les fiches sans salaire de base restent vides. */
+  router.get('/export', admin, async (req, res) => {
+    const period = month.parse(req.query.month);
+    const rows = await sheets(pool, period);
+    const currency = rows[0]?.payslip.currency ?? '';
+    const money = (title: string, value: (s: Draft) => number): Column<Draft> => ({
+      title: currency ? `${title} (${currency})` : title, width: 15, kind: 'money', value: (s) => (s.noSalary ? null : value(s)),
+    });
+    const sum = (lines: Line[] = []) => Math.round(lines.reduce((s, l) => s + l.amount, 0) * 1000) / 1000;
+    await sendExcel(res, `paie-${period}.xlsx`, [sheet(`Paie ${period}`, [
+      { title: 'Matricule', width: 12, value: (s) => s.employee.matricule },
+      { title: 'Employé', width: 26, value: (s) => s.employee.name },
+      { title: 'Poste', width: 24, value: (s) => s.employee.jobTitle },
+      { title: 'Service', width: 18, value: (s) => s.employee.department },
+      { title: 'État', width: 17, value: (s) => (s.validated ? 'Validée' : s.noSalary ? 'Salaire à définir' : 'Brouillon') },
+      money('Salaire de base', (s) => s.payslip.base),
+      money('Brut', (s) => s.payslip.gross),
+      money('Cotisations', (s) => sum(s.payslip.contributions)),
+      money('Impôts', (s) => sum(s.payslip.taxes)),
+      money('Primes non imposables', (s) => sum(s.payslip.nonTaxable)),
+      money('Retenues', (s) => sum(s.payslip.deductions)),
+      money('Frais remboursés', (s) => sum(s.payslip.reimbursements)),
+      money('Net à payer', (s) => s.payslip.net),
+      money('Coût employeur', (s) => s.payslip.employerCost),
+    ], rows, true)]);
   });
 
   /** Mes fiches validées. */

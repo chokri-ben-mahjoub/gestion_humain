@@ -2,6 +2,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import bcrypt from 'bcryptjs';
+import { strFromU8, unzipSync } from 'fflate';
 import { createApp } from '../src/app.js';
 import { now } from '../src/clock.js';
 import { config } from '../src/config.js';
@@ -994,6 +995,67 @@ describe('historique des actions', () => {
     const page = await history();
     expect(page.items).toHaveLength(50);
     expect(page.more).toBe(true);
+  });
+});
+
+describe('exports Excel', () => {
+  const PATHS = ['/api/employees/export', '/api/leaves/export?year=2027', '/api/attendance/export?month=2026-01', '/api/payroll/export?month=2026-01'];
+  /** Texte brut des feuilles : cellules et chaînes partagées. */
+  const read = async (who: string, path: string) => {
+    const res = await as(who).get(path).buffer(true).parse((r, done) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => done(null, Buffer.concat(chunks)));
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('spreadsheetml');
+    const files = unzipSync(new Uint8Array(res.body as Buffer));
+    return Object.entries(files).filter(([name]) => /sharedStrings|worksheets\/sheet/.test(name)).map(([, data]) => strFromU8(data)).join('');
+  };
+  beforeAll(async () => {
+    await create('chefexport', { role: 'manager', salary: 7777 });
+    await create('exporte', { managerId: ids.chefexport, salary: 1234.5, nationalId: 'CIN-SECRET', phone: '=1+1' });
+    await pool.query("INSERT INTO attendance (employee_id, day, status, check_in, note) VALUES ($1, '2026-01-05', 'retard', '09:40', 'Bus <en> retard\u0001 & pluie')", [ids.exporte]);
+    await pool.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, '2026-01-06', 'present')", [ids.admin]);
+  });
+
+  it('refuse les employés, et la paie aux managers', async () => {
+    for (const path of PATHS) expect((await as('exporte').get(path)).status).toBe(403);
+    expect((await as('chefexport').get(PATHS[3]!)).status).toBe(403);
+    expect((await as('admin').get('/api/leaves/export?year=abc')).status).toBe(400);
+    expect((await as('admin').get('/api/attendance/export')).status).toBe(400);
+  });
+
+  it('limite le manager à son équipe, sans données privées', async () => {
+    const mine = await read('chefexport', PATHS[0]!);
+    expect(mine).toContain('exporte@test.fr');
+    expect(mine).not.toContain('admin@test.fr');
+    for (const secret of ['CIN-SECRET', '1234.5', '7777', 'Salaire']) expect(mine).not.toContain(secret);
+    const all = await read('admin', PATHS[0]!);
+    for (const value of ['admin@test.fr', 'CIN-SECRET', '1234.5']) expect(all).toContain(value);
+    expect(all).not.toContain('<f>');
+    const days = await read('chefexport', PATHS[2]!);
+    expect(days).toContain('Bus &lt;en&gt; retard &amp; pluie');
+    expect(days).not.toContain('Ada Admin');
+  });
+
+  it('suit les filtres et les accès par rôle', async () => {
+    const found = await read('admin', '/api/employees/export?search=exporte%40test');
+    expect(found).toContain('exporte@test.fr');
+    expect(found).not.toContain('admin@test.fr');
+    expect(await read('admin', '/api/employees/export?search=personne-de-ce-nom')).toContain('Matricule');
+    await as('admin').put('/api/users/access', { manager: ['employes', 'conges', 'presences'], employe: [] });
+    for (const path of PATHS.slice(0, 3)) expect((await as('chefexport').get(path)).status).toBe(403);
+    await as('admin').put('/api/users/access', { manager: [], employe: [] });
+  });
+
+  it('exporte les congés de l’année et la paie avec son total', async () => {
+    const leave = await as('exporte').post('/api/leaves', { type: 'conge_paye', startDate: '2027-07-05', endDate: '2027-07-06', reason: 'Voyage' });
+    expect(leave.status).toBe(201);
+    expect(await read('chefexport', PATHS[1]!)).toContain('Voyage');
+    expect(await read('chefexport', '/api/leaves/export?year=2026')).not.toContain('Voyage');
+    const pay = await read('admin', PATHS[3]!);
+    for (const value of ['Net à payer', 'Brouillon', 'Total', '1234.5']) expect(pay).toContain(value);
   });
 });
 
