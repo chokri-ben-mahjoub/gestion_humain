@@ -75,6 +75,16 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
   const holidays = await db.query<{ day: string }>(
     `SELECT day FROM holidays WHERE day >= $1::date AND day < $1::date + interval '1 month'`, [first],
   );
+  // Le mois demandé n'est pas déduit du reste : sa fiche n'est pas encore validée.
+  const loans = await db.query(
+    `SELECT employee_id AS "employeeId", id, kind, least(installment, remaining)::float8 AS due
+       FROM (SELECT l.*, l.amount - coalesce((SELECT sum(r.amount) FROM loan_repayments r
+                      WHERE r.loan_id = l.id AND r.month IS DISTINCT FROM $1), 0) AS remaining
+               FROM loans l
+              WHERE l.status = 'approuve' AND l.first_month <= $1 AND ($2::uuid IS NULL OR l.employee_id = $2)) x
+      WHERE remaining > 0 ORDER BY created_at`,
+    [period, employeeId],
+  );
   const of = <T extends { employeeId: string }>(rows: T[], id: string) => rows.filter((r) => r.employeeId === id);
   const today = now().day;
 
@@ -91,6 +101,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
         month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate,
         departureDate: employee.departureDate, married: !!married, children,
         attendance: of(attendance.rows, id), leaves: of(leaves.rows, id), items: of(items.rows, id),
+        loans: of(loans.rows, id),
         holidays: holidays.rows.map((h) => h.day),
       }, settings),
     };
@@ -179,21 +190,34 @@ export function payrollRouter(pool: pg.Pool): Router {
     const p = params.parse(req.params);
     const [sheet] = await sheets(pool, p.month, p.employeeId);
     if (!sheet) throw new HttpError(404, 'Aucune paie pour cette personne ce mois-là.');
-    const [items, salary] = await Promise.all([
+    const [items, salary, debt] = await Promise.all([
       pool.query(
         `SELECT id, month, kind, label, amount::float8 AS amount, taxable FROM payroll_items
           WHERE employee_id = $1 AND (month = $2 OR month IS NULL) ORDER BY kind, label`,
         [p.employeeId, p.month],
       ),
       pool.query('SELECT salary::float8 AS "baseSalary" FROM employees WHERE id = $1', [p.employeeId]),
+      pool.query(
+        `SELECT coalesce(sum(l.amount - coalesce((SELECT sum(r.amount) FROM loan_repayments r WHERE r.loan_id = l.id), 0)), 0)::float8
+                  AS remaining
+           FROM loans l WHERE l.employee_id = $1 AND l.status = 'approuve'`, [p.employeeId],
+      ),
     ]);
-    res.json({ ...sheet, items: items.rows, baseSalary: salary.rows[0].baseSalary });
+    // Reste dû une fois cette fiche payée ; une fiche validée est déjà comptée.
+    const planned = sheet.validated ? 0 : sheet.payslip.repayments.reduce((sum, r) => sum + r.amount, 0);
+    res.json({
+      ...sheet, items: items.rows, baseSalary: salary.rows[0].baseSalary,
+      loanBalance: Math.round((debt.rows[0].remaining - planned) * 1000) / 1000,
+      lastPayslip: sheet.employee.departureDate?.slice(0, 7) === p.month,
+    });
   });
 
   router.post('/:employeeId/:month/validate', admin, async (req, res) => {
     const p = params.parse(req.params);
     if (p.month > now().day.slice(0, 7)) throw new HttpError(400, 'Impossible de valider un mois à venir.');
     await transaction(pool, async (client) => {
+      // Verrou sur la fiche : deux mois validés ensemble ne remboursent pas deux fois le même reste.
+      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [p.employeeId]);
       const [sheet] = await sheets(client, p.month, p.employeeId);
       if (!sheet) throw new HttpError(404, 'Aucune paie pour cette personne ce mois-là.');
       if (sheet.noSalary) throw new HttpError(400, 'Définissez d’abord le salaire de base.');
@@ -203,16 +227,27 @@ export function payrollRouter(pool: pg.Pool): Router {
         [p.employeeId, p.month, JSON.stringify({ company, employee, payslip })],
       );
       if (!rowCount) throw new HttpError(409, 'Cette fiche est déjà validée.');
+      for (const r of payslip.repayments) {
+        await client.query('INSERT INTO loan_repayments (loan_id, month, amount) VALUES ($1, $2, $3)', [r.loanId, p.month, r.amount]);
+      }
     });
     res.status(204).end();
   });
 
   router.delete('/:employeeId/:month/validate', admin, async (req, res) => {
     const p = params.parse(req.params);
-    const { rowCount } = await pool.query(
-      'DELETE FROM payslips WHERE employee_id = $1 AND month = $2', [p.employeeId, p.month],
-    );
-    if (!rowCount) throw new HttpError(404, 'Cette fiche n’est pas validée.');
+    await transaction(pool, async (client) => {
+      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [p.employeeId]);
+      const { rowCount } = await client.query(
+        'DELETE FROM payslips WHERE employee_id = $1 AND month = $2', [p.employeeId, p.month],
+      );
+      if (!rowCount) throw new HttpError(404, 'Cette fiche n’est pas validée.');
+      // Les mensualités de ce mois redeviennent dues.
+      await client.query(
+        'DELETE FROM loan_repayments WHERE month = $2 AND loan_id IN (SELECT id FROM loans WHERE employee_id = $1)',
+        [p.employeeId, p.month],
+      );
+    });
     res.status(204).end();
   });
 

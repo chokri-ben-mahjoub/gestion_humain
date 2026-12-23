@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, download, type PayDetail, type PayItem, type PayLine, type PayRow } from '../api';
 import { useAuth } from '../auth';
 import Icon from '../components/Icon';
+import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented } from '../components/ui';
 import { monthName, shiftMonth, today } from '../format';
@@ -51,7 +52,7 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
 
   return (
     <Modal title={row.employee} onClose={onClose}>
-      <Loaded query={query}>{({ payslip: p, validated, noSalary, items, baseSalary }) => (
+      <Loaded query={query}>{({ payslip: p, validated, noSalary, items, baseSalary, loanBalance = 0, lastPayslip }) => (
         <div className="space-y-5">
           <p className="flex items-center gap-2 text-muted">
             <span className="first-letter:uppercase">{monthName(month)}</span>
@@ -87,6 +88,12 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
                 <p className="flex justify-between gap-3 text-lg font-extrabold"><span>{t('Net à payer')}</span><span>{money(p.net, p.currency)}</span></p>
                 <p className="flex justify-between gap-3 text-sm text-white/70"><span>{t('Brut')} {money(p.gross, p.currency)}</span><span>{t('Coût employeur')} {money(p.employerCost, p.currency)}</span></p>
               </div>
+              {loanBalance > 0 && (
+                <p className={`rounded-2xl px-4 py-3 text-sm font-semibold ${lastPayslip ? 'bg-red-500/15 text-red-800 dark:text-red-200' : 'bg-soft'}`}>
+                  {t('Avances et prêts : reste dû après cette fiche {amount}', { amount: money(loanBalance, p.currency) })}
+                  {lastPayslip && <><br />{t('Dernière paie avant le départ : ajustez la mensualité ou enregistrez un versement direct.')}</>}
+                </p>
+              )}
             </>
           )}
 
@@ -222,13 +229,21 @@ function MyPayslips() {
 
 export default function Paie() {
   const admin = useAuth().user!.role === 'admin_rh';
-  const [view, setView] = useState<'mois' | 'moi' | 'parametres'>(admin ? 'mois' : 'moi');
+  const [view, setView] = useState<'mois' | 'avances' | 'moi' | 'mesAvances' | 'parametres'>(admin ? 'mois' : 'moi');
+  const pending = useLoans('toutes', admin).data?.filter((l) => l.status === 'en_attente').length;
   return (
     <>
       <PageTitle title={t('Paie')} subtitle={admin ? t('Salaires, fiches de paie et taux') : t('Mes fiches de paie')}>
-        {admin && <Segmented value={view} onChange={setView} options={[['mois', t('Paie du mois')], ['moi', t('Mes fiches')], ['parametres', t('Paramètres')]]} />}
+        <Segmented value={view} onChange={setView} options={admin
+          ? [['mois', t('Paie du mois')], ['avances', pending ? t('Avances et prêts ({n})', { n: pending }) : t('Avances et prêts')],
+            ['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['parametres', t('Paramètres')]]
+          : [['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')]]} />
       </PageTitle>
-      {view === 'mois' ? <MonthSheet /> : view === 'moi' ? <MyPayslips /> : <PayrollSettingsForm />}
+      {view === 'mois' && <MonthSheet />}
+      {view === 'avances' && <Loans key="toutes" admin />}
+      {view === 'moi' && <MyPayslips />}
+      {view === 'mesAvances' && <Loans key="miennes" admin={false} />}
+      {view === 'parametres' && <PayrollSettingsForm />}
     </>
   );
 }

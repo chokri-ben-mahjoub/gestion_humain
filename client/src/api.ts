@@ -64,6 +64,15 @@ export interface PayItem {
 export interface PayDetail {
   employee: { name: string }; payslip: Payslip; validated: boolean; noSalary: boolean;
   items: PayItem[]; baseSalary: number | null;
+  /** Avances et prêts encore dus après cette fiche. */
+  loanBalance?: number; lastPayslip?: boolean;
+}
+export interface Loan {
+  id: string; employeeId: string; employee: string; kind: 'avance' | 'pret'; amount: number; reason: string | null;
+  status: LeaveStatus; installment: number | null; firstMonth: string | null; decisionComment: string | null;
+  decidedBy: string | null; remaining: number; canDecide: boolean;
+  /** Sans mois : versement direct, hors paie. */
+  repayments: { id: string; month: string | null; amount: number; day: string }[];
 }
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };

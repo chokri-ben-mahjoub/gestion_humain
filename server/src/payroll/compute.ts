@@ -13,6 +13,8 @@ export interface PayInput {
   attendance: { day: string; status: string; checkIn: string | null; checkOut: string | null }[];
   /** Congés approuvés qui touchent le mois. */
   leaves: { type: string; startDate: string; endDate: string }[];
+  /** Mensualités dues ce mois-ci sur les avances et prêts. */
+  loans: { id: string; kind: 'avance' | 'pret'; due: number }[];
   /** Jours fériés du mois. */
   holidays: string[];
   items: { kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean }[];
@@ -31,6 +33,8 @@ export interface Payslip {
   taxes: Line[];
   nonTaxable: Line[];
   deductions: Line[];
+  /** Part des retenues qui rembourse chaque avance ou prêt. */
+  repayments: { loanId: string; amount: number }[];
   net: number;
   employer: Line[];
   employerCost: number;
@@ -194,6 +198,17 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     });
   }
 
+  // Un remboursement ne rend jamais le net négatif : le reste est reporté.
+  const repayments: Payslip['repayments'] = [];
+  let available = round(gross - total(contributions) - total(taxes) + total(nonTaxable) - total(deductions));
+  for (const loan of input.loans) {
+    const repaid = round(Math.min(loan.due, Math.max(0, available)));
+    if (!repaid) continue;
+    available = round(available - repaid);
+    repayments.push({ loanId: loan.id, amount: repaid });
+    deductions.push({ label: loan.kind === 'avance' ? 'Remboursement d’avance' : 'Remboursement de prêt', amount: repaid });
+  }
+
   return {
     month: input.month,
     currency: settings.currency,
@@ -204,7 +219,8 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     taxes,
     nonTaxable,
     deductions,
-    net: round(gross - total(contributions) - total(taxes) + total(nonTaxable) - total(deductions)),
+    repayments,
+    net: available,
     employer,
     employerCost: round(gross + total(employer) + total(nonTaxable)),
     counts,

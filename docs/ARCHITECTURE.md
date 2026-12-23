@@ -16,6 +16,8 @@ erDiagram
   employees ||--o{ attendance : "pointe"
   employees ||--o{ refresh_tokens : "session"
   employees ||--o{ payroll_items : "primes, retenues"
+  employees ||--o{ loans : "avances, prêts"
+  loans ||--o{ loan_repayments : "remboursé par"
   employees ||--o{ payslips : "fiches validées"
 ```
 
@@ -31,6 +33,7 @@ erDiagram
 | `holidays` | jours fériés : date et nom |
 | `payroll_settings` | taux, cotisations, barème et en-tête des fiches (une ligne) |
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
+| `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
 | `payslips` | copie figée de chaque fiche validée |
 
 Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
@@ -47,6 +50,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Planning des absences | tous | son équipe | — |
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
+| Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
 | Mon compte | oui | oui | oui |
 
 ## Règles
@@ -67,6 +71,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Heures supplémentaires : temps au-delà de la journée normale, pause déduite, d'après l'arrivée et le départ. Le week-end, tout le temps travaillé.
 - Un congé approuvé autre que « sans solde » est payé. Un jour ouvré sans saisie est payé et signalé.
 - Un jour férié de semaine est payé sans saisie. Les heures travaillées ce jour-là s'ajoutent au salaire, avec leur coefficient (1 par défaut : journée payée double). Un férié tombant le week-end suit la règle du week-end.
+- Avances et prêts : la mensualité est retenue sur le net à partir du mois choisi, sans jamais le rendre négatif. Elle est comptée comme remboursée à la validation de la fiche ; annuler la validation la rend de nouveau due. Les plafonds légaux de retenue ne sont pas contrôlés.
 - Le solde de tout compte (congés non pris, indemnités) n'est pas calculé : l'ajouter en primes.
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.
