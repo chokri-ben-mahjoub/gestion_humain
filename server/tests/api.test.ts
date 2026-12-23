@@ -10,6 +10,7 @@ import { migrate } from '../src/db/migrate.js';
 import { createPool } from '../src/db/pool.js';
 import { workingDays } from '../src/days.js';
 import { computePayslip, progressiveTax, type PayInput } from '../src/payroll/compute.js';
+import { monthsOfService, propose } from '../src/payroll/settlement.js';
 import { DEFAULT_SETTINGS } from '../src/payroll/settings.js';
 import { paragraphs } from '../src/requests/pdf.js';
 
@@ -298,6 +299,29 @@ describe('calcul de paie', () => {
     expect(computePayslip(input({ expenses, loans: [{ id: 'a', kind: 'pret', due: 5000 }] }), DEFAULT_SETTINGS))
       .toMatchObject({ net: 45.5, repayments: [{ amount: 1660.993 }] });
   });
+  it('n’impose qu’une fois une indemnité exceptionnelle', () => {
+    const usual = computePayslip(input(), DEFAULT_SETTINGS);
+    const prime = { kind: 'prime' as const, label: 'Indemnité', amount: 1000, taxable: true };
+    const slip = computePayslip(input({ items: [{ ...prime, exceptional: true }] }), DEFAULT_SETTINGS);
+    // 1000 - 9,68 % = 903,2 de plus dans la tranche à 30 % (au-delà de 20000) et 0,5 % de solidarité.
+    expect(slip.taxes[0].amount - usual.taxes[0].amount).toBeCloseTo(903.2 * 0.3, 2);
+    expect(slip.taxes[1].amount - usual.taxes[1].amount).toBeCloseTo(903.2 * 0.005, 2);
+    expect(computePayslip(input({ items: [prime] }), DEFAULT_SETTINGS).taxes[0].amount).toBeGreaterThan(slip.taxes[0].amount);
+  });
+  it('propose le solde de tout compte', () => {
+    expect(monthsOfService('2024-01-15', '2026-01-14')).toBe(24);
+    expect(monthsOfService('2024-01-15', '2026-01-13')).toBe(23);
+    expect(monthsOfService('2026-01-31', '2026-02-27')).toBe(1);
+    const base = {
+      hireDate: '2024-01-01', departureDate: '2026-06-30', reason: 'licenciement', contract: 'cdi', annualLeaveDays: 24,
+      baseSalary: 2200, leaves: [{ startDate: '2026-06-29', endDate: '2026-07-03' }], holidays: new Set<string>(),
+    };
+    // 181 jours sur 365 : 11,9 acquis, 2 pris avant le départ ; 30 mois à 100 par jour.
+    expect(propose(base, DEFAULT_SETTINGS)).toEqual({ accrued: 11.9, taken: 2, months: 30, severance: 3000, leaveDays: 10 });
+    expect(propose({ ...base, hireDate: '2010-01-01' }, DEFAULT_SETTINGS).severance).toBe(6600);
+    expect(propose({ ...base, reason: 'demission' }, DEFAULT_SETTINGS).severance).toBe(0);
+    expect(propose({ ...base, contract: 'freelance' }, DEFAULT_SETTINGS)).toMatchObject({ leaveDays: 0, severance: 0 });
+  });
   it('ajoute primes et retenues', () => {
     const slip = computePayslip(input({ items: [
       { kind: 'prime', label: 'Transport', amount: 100, taxable: false },
@@ -339,7 +363,7 @@ describe('paie', () => {
     expect((await as('admin').get(path())).body.payslip.net).toBe(before);
     expect((await as('admin').get(`/api/payroll/${ids.membre}/2026-05`)).body.payslip.contributions[0].amount).toBe(440);
 
-    expect((await as('membre').get('/api/payroll/me')).body).toEqual([{ month: '2026-06', net: before, currency: 'DT' }]);
+    expect((await as('membre').get('/api/payroll/me')).body).toEqual([{ month: '2026-06', net: before, currency: 'DT', settlement: false }]);
     const pdf = await as('membre').get(`${path()}/pdf`);
     expect(pdf.status).toBe(200);
     expect(pdf.headers['content-type']).toBe('application/pdf');
@@ -1056,6 +1080,80 @@ describe('exports Excel', () => {
     expect(await read('chefexport', '/api/leaves/export?year=2026')).not.toContain('Voyage');
     const pay = await read('admin', PATHS[3]!);
     for (const value of ['Net à payer', 'Brouillon', 'Total', '1234.5']) expect(pay).toContain(value);
+  });
+});
+
+describe('solde de tout compte', () => {
+  const month = '2026-06';
+  const del = (who: string, path: string) => request(app).delete(path).set('Authorization', `Bearer ${tokens[who]}`);
+  const url = () => `/api/payroll/settlement/${ids.partant}`;
+  const depart = (date: string, reason = 'licenciement') => as('admin').put(`/api/contracts/employee/${ids.partant}/departure`, { date, reason });
+  const slip = async () => (await as('admin').get(`/api/payroll/${ids.partant}/${month}`)).body.payslip;
+  const body = { leaveDays: 5, noticeMonths: 1, severance: 1700, severanceTaxable: false };
+  let loan: string;
+  beforeAll(async () => {
+    await create('partant', { hireDate: '2025-01-01', salary: 2200, annualLeaveDays: 24 });
+    loan = (await as('partant').post('/api/loans', { kind: 'pret', amount: 900 })).body.id;
+    const agreed = await as('admin').post(`/api/loans/${loan}/decision`, { decision: 'approuve', installment: 100, firstMonth: now().day.slice(0, 7) });
+    expect(agreed.status).toBe(204);
+  });
+
+  it('exige un départ et se réserve aux RH', async () => {
+    expect((await as('admin').get(url())).status).toBe(404);
+    expect((await as('admin').put(url(), body)).status).toBe(404);
+    expect((await depart('2026-06-30')).status).toBe(204);
+    for (const who of ['chef', 'partant']) {
+      expect((await as(who).get(url())).status).toBe(403);
+      expect((await as(who).put(url(), body)).status).toBe(403);
+      expect((await del(who, url())).status).toBe(403);
+    }
+    expect((await as('admin').get(url())).body).toMatchObject({ reason: 'licenciement', saved: null, proposal: { months: 18, severance: 1800 } });
+    expect((await as('admin').put(url(), { ...body, leaveDays: -1 })).status).toBe(400);
+  });
+
+  it('s’ajoute à la dernière fiche et solde les prêts', async () => {
+    const before = await slip();
+    expect(before.repayments).toEqual([]);
+    expect((await as('admin').put(url(), body)).status).toBe(204);
+    const after = await slip();
+    expect(after.gross).toBeCloseTo(before.gross + 500 + 2200, 3);
+    expect(after.nonTaxable).toEqual([{ label: 'Indemnité de licenciement', amount: 1700 }]);
+    expect(after.repayments).toEqual([{ loanId: loan, amount: 900 }]);
+    expect((await as('admin').get(url())).body.saved).toMatchObject(body);
+  });
+
+  it('retient le préavis d’un démissionnaire et repart de zéro si le départ change', async () => {
+    expect((await depart('2026-06-30', 'demission')).status).toBe(204);
+    expect((await as('admin').get(url())).body.saved).toBeNull();
+    await as('admin').put(url(), { ...body, severance: 0 });
+    expect((await slip()).deductions[0]).toMatchObject({ label: 'Préavis non effectué', amount: 2200 });
+    // Même départ enregistré de nouveau : rien ne se perd.
+    await depart('2026-06-30', 'demission');
+    expect((await as('admin').get(url())).body.saved).not.toBeNull();
+    await depart('2026-06-30');
+    await as('admin').put(url(), body);
+  });
+
+  it('se fige à la validation et donne un reçu à la personne et aux RH', async () => {
+    const pdf = (who: string) => as(who).get(`${url()}/pdf`);
+    const validate = `/api/payroll/${ids.partant}/${month}/validate`;
+    expect((await pdf('admin')).status).toBe(404);
+    expect((await as('admin').post(validate)).status).toBe(204);
+    for (const who of ['admin', 'partant']) {
+      const res = await pdf(who);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+    }
+    expect((await pdf('chef')).status).toBe(404);
+    expect((await as('partant').get('/api/payroll/me')).body).toMatchObject([{ month, settlement: true }]);
+    expect((await as('admin').put(url(), body)).status).toBe(409);
+    expect((await del('admin', url())).status).toBe(409);
+    expect((await depart('2026-06-29')).status).toBe(409);
+    expect((await as('admin').get('/api/loans?scope=toutes')).body.find((l: { id: string }) => l.id === loan).remaining).toBe(0);
+    expect((await del('admin', validate)).status).toBe(204);
+    expect((await as('admin').get('/api/loans?scope=toutes')).body.find((l: { id: string }) => l.id === loan).remaining).toBe(900);
+    expect((await del('admin', url())).status).toBe(204);
+    expect((await slip()).nonTaxable).toEqual([]);
   });
 });
 

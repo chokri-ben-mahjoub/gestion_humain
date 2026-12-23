@@ -23,7 +23,7 @@ export interface PayInput {
   expenses: { id: string; category: keyof typeof EXPENSES; day: string; amount: number }[];
   /** Jours fériés du mois. */
   holidays: string[];
-  items: { kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean }[];
+  items: { kind: 'prime' | 'retenue'; label: string; detail?: string; amount: number; taxable: boolean; /** Versée une fois : son impôt n'est pas multiplié par douze. */ exceptional?: boolean }[];
 }
 
 export interface Line { label: string; detail?: string; amount: number }
@@ -171,8 +171,9 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
   extraHours('Heures supplémentaires', counts.overtimeHours, settings.overtimeRate);
   extraHours('Heures de week-end', counts.weekendHours, settings.weekendRate);
   extraHours('Heures de jour férié', counts.holidayHours, settings.holidayRate);
+  const toLine = (i: PayInput['items'][number]): Line => ({ label: i.label, ...(i.detail && { detail: i.detail }), amount: round(i.amount) });
   const primes = input.items.filter((i) => i.kind === 'prime');
-  earnings.push(...primes.filter((p) => p.taxable).map((p) => ({ label: p.label, amount: round(p.amount) })));
+  earnings.push(...primes.filter((p) => p.taxable).map(toLine));
   const gross = Math.max(0, total(earnings));
 
   const contributions = settings.contributions.filter((c) => c.employeeRate).map((c) => ({
@@ -184,22 +185,30 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
 
   // Impôt calculé sur l'année à partir du mois, puis ramené au douzième.
   const { tax } = settings;
-  const yearly = Math.max(0, gross - total(contributions)) * 12;
+  // Une indemnité versée une seule fois s'ajoute à l'année sans être multipliée.
+  const once = gross ? Math.min(1, total(primes.filter((p) => p.taxable && p.exceptional)) / gross) : 0;
+  const afterContributions = Math.max(0, gross - total(contributions));
+  const yearly = afterContributions * (1 - once) * 12;
   const family = (input.married || input.children > 0 ? tax.headOfFamily : 0)
     + Math.min(input.children, tax.maxChildren) * tax.perChild;
-  const taxable = Math.max(0, yearly - Math.min((yearly * tax.professionalRate) / 100, tax.professionalCap) - family);
-  const incomeTax = round(progressiveTax(taxable, tax.brackets) / 12);
+  const taxableOf = (income: number) =>
+    Math.max(0, income - Math.min((income * tax.professionalRate) / 100, tax.professionalCap) - family);
+  /** Part du mois : un douzième de l'année normale, plus tout ce que l'indemnité ajoute à l'impôt annuel. */
+  const monthly = (annual: (taxable: number) => number) => {
+    const usual = annual(taxableOf(yearly));
+    return round(usual / 12 + (once ? annual(taxableOf(yearly + afterContributions * once)) - usual : 0));
+  };
+  const incomeTax = monthly((taxable) => progressiveTax(taxable, tax.brackets));
   // La contribution de solidarité épargne les revenus de la tranche à 0 %.
   const exempt = tax.brackets[0]?.rate === 0 ? tax.brackets[0].upTo ?? Infinity : 0;
-  const solidarity = taxable > exempt ? round((taxable * tax.solidarityRate) / 100 / 12) : 0;
+  const solidarity = monthly((taxable) => (taxable > exempt ? (taxable * tax.solidarityRate) / 100 : 0));
   const taxes: Line[] = [
     { label: 'Impôt sur le revenu (IRPP)', amount: incomeTax },
     { label: 'Contribution de solidarité', detail: percent(tax.solidarityRate), amount: solidarity },
   ].filter((l) => l.amount);
 
-  const nonTaxable = primes.filter((p) => !p.taxable).map((p) => ({ label: p.label, amount: round(p.amount) }));
-  const deductions: Line[] = input.items.filter((i) => i.kind === 'retenue')
-    .map((i) => ({ label: i.label, amount: round(i.amount) }));
+  const nonTaxable = primes.filter((p) => !p.taxable).map(toLine);
+  const deductions: Line[] = input.items.filter((i) => i.kind === 'retenue').map(toLine);
   if (counts.lateDays && settings.lateDeduction) {
     deductions.push({
       label: 'Retards', detail: `${counts.lateDays} j`, amount: round(counts.lateDays * settings.lateDeduction),

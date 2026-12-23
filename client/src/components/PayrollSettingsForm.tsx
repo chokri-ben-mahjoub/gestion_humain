@@ -83,6 +83,15 @@ function Form({ initial }: { initial: Draft }) {
       </section>
 
       <section className="card space-y-3">
+        <h2 className="text-lg font-extrabold">{t('Indemnité de licenciement proposée')}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {field('severanceDaysPerMonth', t('Jours de salaire par mois de service'))}
+          {field('severanceCapMonths', t('Plafond (mois de salaire)'))}
+        </div>
+        <p className="text-sm text-muted">{t('Votre convention collective peut prévoir davantage.')}</p>
+      </section>
+
+      <section className="card space-y-3">
         <h2 className="text-lg font-extrabold">{t('Cotisations sociales (% du brut)')}</h2>
         {draft.contributions.map((c, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
