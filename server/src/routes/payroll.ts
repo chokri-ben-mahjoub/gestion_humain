@@ -9,6 +9,7 @@ import { HttpError } from '../errors.js';
 import { clearNotifications, notifyPayslip, payslipSource } from '../notify.js';
 import { computePayslip, type Line } from '../payroll/compute.js';
 import { renderPayslip, type Sheet } from '../payroll/pdf.js';
+import { propose, renderReceipt, settlementItems, type Settlement } from '../payroll/settlement.js';
 import { loadSettings, settingsSchema } from '../payroll/settings.js';
 import { month, uuid } from '../validation.js';
 
@@ -22,6 +23,25 @@ const itemSchema = z.object({
   amount: amount.positive('Le montant doit être positif.'),
   taxable: z.boolean().default(true),
 });
+
+const settlementSchema = z.object({
+  leaveDays: z.coerce.number('Nombre de jours invalide.').min(0, 'Nombre de jours invalide.').max(365, 'Nombre de jours invalide.'),
+  noticeMonths: z.coerce.number('Préavis invalide.').min(0, 'Préavis invalide.').max(24, 'Préavis invalide.'),
+  severance: amount,
+  severanceTaxable: z.boolean(),
+});
+
+interface SettlementRow extends Settlement { employeeId: string; month: string }
+
+async function settlements(db: pg.Pool | pg.PoolClient, employeeId: string | null, period: string | null): Promise<SettlementRow[]> {
+  const { rows } = await db.query<SettlementRow>(
+    `SELECT employee_id AS "employeeId", month, reason, leave_days::float8 AS "leaveDays", notice_months::float8 AS "noticeMonths",
+            severance::float8 AS severance, severance_taxable AS "severanceTaxable"
+       FROM settlements WHERE ($1::uuid IS NULL OR employee_id = $1) AND ($2::text IS NULL OR month = $2)`,
+    [employeeId, period],
+  );
+  return rows;
+}
 
 interface Draft extends Sheet {
   employeeId: string;
@@ -77,13 +97,15 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
   const holidays = await db.query<{ day: string }>(
     `SELECT day FROM holidays WHERE day >= $1::date AND day < $1::date + interval '1 month'`, [first],
   );
-  // Le mois demandé n'est pas déduit du reste : sa fiche n'est pas encore validée.
+  const leaving = await settlements(db, employeeId, period);
+  // Avec un solde de tout compte, tout le reste est dû. Le mois demandé n'est pas déduit du reste : sa fiche n'est pas encore validée.
   const loans = await db.query(
-    `SELECT employee_id AS "employeeId", id, kind, least(installment, remaining)::float8 AS due
+    `SELECT employee_id AS "employeeId", id, kind, (CASE WHEN leaving THEN remaining ELSE least(installment, remaining) END)::float8 AS due
        FROM (SELECT l.*, l.amount - coalesce((SELECT sum(r.amount) FROM loan_repayments r
-                      WHERE r.loan_id = l.id AND r.month IS DISTINCT FROM $1), 0) AS remaining
-               FROM loans l
-              WHERE l.status = 'approuve' AND l.first_month <= $1 AND ($2::uuid IS NULL OR l.employee_id = $2)) x
+                      WHERE r.loan_id = l.id AND r.month IS DISTINCT FROM $1), 0) AS remaining,
+                    s.employee_id IS NOT NULL AS leaving
+               FROM loans l LEFT JOIN settlements s ON s.employee_id = l.employee_id AND s.month = $1
+              WHERE l.status = 'approuve' AND (l.first_month <= $1 OR s.employee_id IS NOT NULL) AND ($2::uuid IS NULL OR l.employee_id = $2)) x
       WHERE remaining > 0 ORDER BY created_at`,
     [period, employeeId],
   );
@@ -110,7 +132,8 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       payslip: computePayslip({
         month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate,
         departureDate: employee.departureDate, married: !!married, children,
-        attendance: of(attendance.rows, id), leaves: of(leaves.rows, id), items: of(items.rows, id),
+        attendance: of(attendance.rows, id), leaves: of(leaves.rows, id),
+        items: [...of(items.rows, id), ...of(leaving, id).flatMap((s) => settlementItems(s, baseSalary ?? 0, settings))],
         loans: of(loans.rows, id), expenses: of(expenses.rows, id),
         holidays: holidays.rows.map((h) => h.day),
       }, settings),
@@ -176,8 +199,9 @@ export function payrollRouter(pool: pg.Pool): Router {
   /** Mes fiches validées. */
   router.get('/me', requireAuth(pool), async (req, res) => {
     const { rows } = await pool.query(
-      `SELECT month, (data->'payslip'->>'net')::float8 AS net, data->'payslip'->>'currency' AS currency
-         FROM payslips WHERE employee_id = $1 ORDER BY month DESC`,
+      `SELECT month, (data->'payslip'->>'net')::float8 AS net, data->'payslip'->>'currency' AS currency,
+              EXISTS (SELECT 1 FROM settlements s WHERE s.employee_id = p.employee_id AND s.month = p.month) AS settlement
+         FROM payslips p WHERE employee_id = $1 ORDER BY month DESC`,
       [req.account!.id],
     );
     res.json(rows);
@@ -191,7 +215,7 @@ export function payrollRouter(pool: pg.Pool): Router {
     res.status(204).end();
   });
 
-  const assertOpen = async (db: pg.Pool, employeeId: string, period: string | null) => {
+  const assertOpen = async (db: pg.Pool | pg.PoolClient, employeeId: string, period: string | null) => {
     if (!period) return;
     const { rowCount } = await db.query(
       'SELECT 1 FROM payslips WHERE employee_id = $1 AND month = $2', [employeeId, period],
@@ -220,6 +244,81 @@ export function payrollRouter(pool: pg.Pool): Router {
     await assertOpen(pool, rows[0].employeeId, rows[0].month);
     await pool.query('DELETE FROM payroll_items WHERE id = $1', [id]);
     res.status(204).end();
+  });
+
+  /** Départ, montants proposés et choix déjà enregistrés pour le solde de tout compte. */
+  router.get('/settlement/:employeeId', admin, async (req, res) => {
+    const id = uuid.parse(req.params.employeeId);
+    const { rows } = await pool.query(
+      `SELECT e.hire_date AS "hireDate", e.departure_date AS "departureDate", e.departure_reason AS reason,
+              e.annual_leave_days AS "annualLeaveDays", coalesce(e.salary, 0)::float8 AS "baseSalary",
+              coalesce((SELECT c.type FROM contracts c WHERE c.employee_id = e.id AND c.start_date <= e.departure_date
+                         ORDER BY c.start_date DESC LIMIT 1), e.contract) AS contract
+         FROM employees e WHERE e.id = $1 AND e.departure_date IS NOT NULL`, [id],
+    );
+    const person = rows[0];
+    if (!person) throw new HttpError(404, 'Aucun départ enregistré pour cette personne.');
+    const [settings, leaves, holidays, [saved]] = await Promise.all([
+      loadSettings(pool),
+      pool.query(
+        `SELECT start_date AS "startDate", end_date AS "endDate" FROM leave_requests
+          WHERE employee_id = $1 AND status = 'approuve' AND type = 'conge_paye'
+            AND start_date <= $2 AND end_date >= date_trunc('year', $2::date)`, [id, person.departureDate],
+      ),
+      pool.query<{ day: string }>('SELECT day FROM holidays'),
+      settlements(pool, id, null),
+    ]);
+    res.json({
+      date: person.departureDate, reason: person.reason, currency: settings.currency,
+      proposal: propose({ ...person, leaves: leaves.rows, holidays: new Set(holidays.rows.map((h) => h.day)) }, settings),
+      saved: saved ?? null,
+    });
+  });
+
+  router.put('/settlement/:employeeId', admin, async (req, res) => {
+    const id = uuid.parse(req.params.employeeId);
+    const d = settlementSchema.parse(req.body);
+    await transaction(pool, async (client) => {
+      // Même verrou que la validation et la modification du départ.
+      const { rows } = await client.query(
+        'SELECT departure_date AS date, departure_reason AS reason, salary FROM employees WHERE id = $1 FOR UPDATE', [id],
+      );
+      if (!rows[0]?.date) throw new HttpError(404, 'Aucun départ enregistré pour cette personne.');
+      if (rows[0].salary === null) throw new HttpError(400, 'Définissez d’abord le salaire de base.');
+      const period = rows[0].date.slice(0, 7);
+      await assertOpen(client, id, period);
+      await client.query(
+        `INSERT INTO settlements (employee_id, month, reason, leave_days, notice_months, severance, severance_taxable)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (employee_id) DO UPDATE SET month = excluded.month, reason = excluded.reason, leave_days = excluded.leave_days,
+           notice_months = excluded.notice_months, severance = excluded.severance, severance_taxable = excluded.severance_taxable`,
+        [id, period, rows[0].reason, d.leaveDays, d.noticeMonths, d.severance, d.severanceTaxable],
+      );
+    });
+    res.status(204).end();
+  });
+
+  router.delete('/settlement/:employeeId', admin, async (req, res) => {
+    const id = uuid.parse(req.params.employeeId);
+    await transaction(pool, async (client) => {
+      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [id]);
+      const [saved] = await settlements(client, id, null);
+      if (!saved) throw new HttpError(404, 'Aucun solde de tout compte pour cette personne.');
+      await assertOpen(client, id, saved.month);
+      await client.query('DELETE FROM settlements WHERE employee_id = $1', [id]);
+    });
+    res.status(204).end();
+  });
+
+  /** Reçu à signer : pour les RH et la personne, une fois la dernière fiche validée. */
+  router.get('/settlement/:employeeId/pdf', requireAuth(pool), async (req, res) => {
+    const id = uuid.parse(req.params.employeeId);
+    const allowed = req.account!.role === 'admin_rh' || id === req.account!.id;
+    const [saved] = allowed ? await settlements(pool, id, null) : [];
+    const [sheet] = saved ? await sheets(pool, saved.month, id) : [];
+    if (!saved || !sheet?.validated) throw new HttpError(404, 'Le reçu est disponible après la validation de la dernière fiche.');
+    const pdf = await renderReceipt(sheet, saved.reason);
+    res.attachment(`solde-de-tout-compte-${sheet.employee.matricule}.pdf`).type('pdf').send(pdf);
   });
 
   /** Détail d'une fiche avec ce qu'il faut pour la corriger. */

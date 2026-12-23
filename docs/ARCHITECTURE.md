@@ -25,6 +25,7 @@ erDiagram
   employees ||--o{ reviews : "évalué par"
   employees ||--o{ objectives : "objectifs"
   closed_pages
+  employees ||--o| settlements : "solde de tout compte"
   employees ||--o{ action_log : "historique"
 ```
 
@@ -45,6 +46,7 @@ erDiagram
 | `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
 | `expenses` | notes de frais : dépense, reçu joint, décision, remboursement (paie ou versement direct) |
 | `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
+| `settlements` | solde de tout compte : congés à payer, préavis, indemnité de départ |
 | `payslips` | copie figée de chaque fiche validée |
 | `reviews` | évaluations : auto-évaluation, avis et appréciation de l'évaluateur, confirmation |
 | `objectives` | objectifs d'une personne et leur résultat |
@@ -86,6 +88,16 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
 
+## Solde de tout compte
+
+- Il se prépare sur la fiche de paie du mois de départ et s'y ajoute ; la validation de la fiche le fige et donne le reçu à signer (PDF, en français), pour les RH et la personne.
+- Congés non pris : jours × salaire ÷ jours payés par mois. Proposition : droit annuel au prorata des jours de l'année jusqu'au départ, moins les congés payés pris dans l'année. Les reports d'années précédentes ne sont pas connus : les ajouter.
+- Préavis non effectué : payé à la personne, ou retenu sur le net en cas de démission.
+- Indemnité proposée pour un CDI licencié seulement : un jour de salaire par mois de service, au plus trois mois de salaire (réglable dans les paramètres de paie). À mettre à 0 en cas de faute grave ; la convention collective peut prévoir davantage. Les RH choisissent si elle échappe aux cotisations et à l'impôt : à vérifier avec un comptable.
+- Les indemnités imposables s'ajoutent une seule fois au revenu annuel, sans être multipliées par douze.
+- Tout le reste dû sur les avances et prêts est retenu, sans rendre le net négatif.
+- Changer la date ou le motif du départ efface le solde ; c'est refusé tant que la fiche est validée.
+
 ## Exports Excel
 
 - Employés (selon les filtres affichés), Congés (une année), Présences (un mois, avec le total par personne) et Paie du mois (RH seulement, avec les totaux). Fichiers en français, comme les PDF (`server/src/excel.ts`).
@@ -122,7 +134,6 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Un jour férié de semaine est payé sans saisie. Les heures travaillées ce jour-là s'ajoutent au salaire, avec leur coefficient (1 par défaut : journée payée double). Un férié tombant le week-end suit la règle du week-end.
 - Avances et prêts : la mensualité est retenue sur le net à partir du mois choisi, sans jamais le rendre négatif. Elle est comptée comme remboursée à la validation de la fiche ; annuler la validation la rend de nouveau due. Les plafonds légaux de retenue ne sont pas contrôlés.
 - Notes de frais : une note validée par les RH s'ajoute au net de la première fiche validée à partir du mois de la dépense, hors brut, cotisations et impôt, et sans servir à rembourser un prêt. Annuler la validation la rend de nouveau due. Les RH peuvent aussi la noter remboursée hors paie (seul moyen après la dernière fiche d'un départ).
-- Le solde de tout compte (congés non pris, indemnités) n'est pas calculé : l'ajouter en primes.
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.
 - Les valeurs de départ (Tunisie, 2026) sont à vérifier avant tout usage réel, puis à chaque loi de finances.

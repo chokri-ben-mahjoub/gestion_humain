@@ -129,7 +129,7 @@ export default function Contracts({ employeeId, editable = false }: { employeeId
                   </select>
                 </label>
               </div>
-              <p className="text-sm text-muted">{t('La paie s’arrête à cette date. Le compte reste ouvert : désactivez-le après le départ.')}</p>
+              <p className="text-sm text-muted">{t('La paie s’arrête à cette date. Le compte reste ouvert : désactivez-le après le départ.')} {t('Le solde de tout compte se prépare dans Paie, sur la fiche du mois de départ.')}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-ghost flex-1" onClick={() => open(null)}>{t('Annuler')}</button>
                 {departure && (

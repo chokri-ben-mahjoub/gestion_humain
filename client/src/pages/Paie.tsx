@@ -7,6 +7,7 @@ import Expenses, { useExpenses } from '../components/Expenses';
 import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
+import Settlement, { ReceiptButton } from '../components/Settlement';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
 import { monthName, shiftMonth, today } from '../format';
 import { locale, t } from '../i18n';
@@ -73,6 +74,8 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
             <button className="btn-ghost" disabled={action.isPending}>{t('Enregistrer')}</button>
           </form>
           {validated && <p className="text-sm text-muted">{t('Cette fiche est figée : un changement ne s’appliquera qu’après annulation de la validation.')}</p>}
+
+          {lastPayslip && !noSalary && <Settlement employeeId={row.employeeId} validated={validated} />}
 
           {noSalary ? <Empty>{t('Saisissez le salaire de base pour calculer la paie.')}</Empty> : (
             <>
@@ -212,7 +215,7 @@ function MyPayslips() {
   const { user } = useAuth();
   const query = useQuery({
     queryKey: ['payroll', 'me'],
-    queryFn: () => api<{ month: string; net: number; currency: string }[]>('/payroll/me'),
+    queryFn: () => api<{ month: string; net: number; currency: string; settlement?: boolean }[]>('/payroll/me'),
   });
   return (
     <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>{t('Aucune fiche de paie disponible pour le moment.')}</Empty> : (
@@ -223,7 +226,10 @@ function MyPayslips() {
               <p className="font-bold first-letter:uppercase">{monthName(r.month)}</p>
               <p className="text-sm text-muted">{t('Net')} : {money(r.net, r.currency)}</p>
             </div>
-            <PdfButton employeeId={user!.id} month={r.month} label={t('Télécharger')} />
+            <div className="flex flex-wrap gap-2">
+              {r.settlement && <ReceiptButton employeeId={user!.id} />}
+              <PdfButton employeeId={user!.id} month={r.month} label={t('Télécharger')} />
+            </div>
           </li>
         ))}
       </ul>

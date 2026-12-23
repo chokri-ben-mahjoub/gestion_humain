@@ -139,10 +139,17 @@ export type Notification = { id: string; read: boolean; day: string } & (
   | { kind: 'evaluation'; data: { step: 'ouverte' | 'partagee' | 'terminee'; employee: string } }
   | { kind: 'echeance'; data: Deadline }
 );
+/** Départ, montants proposés et choix enregistrés pour le solde de tout compte. */
+export interface Settlement {
+  date: string; reason: Departure['reason']; currency: string;
+  proposal: { accrued: number; taken: number; months: number; leaveDays: number; severance: number };
+  saved: { leaveDays: number; noticeMonths: number; severance: number; severanceTaxable: boolean } | null;
+}
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };
   currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;
   overtimeMinMinutes: number; overtimeRate: number; weekendRate: number; holidayRate: number; lateDeduction: number;
+  severanceDaysPerMonth: number; severanceCapMonths: number;
   contributions: { label: string; employeeRate: number; employerRate: number }[];
   tax: {
     professionalRate: number; professionalCap: number; headOfFamily: number; perChild: number;

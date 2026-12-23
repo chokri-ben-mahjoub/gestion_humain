@@ -98,12 +98,24 @@ export function contractsRouter(pool: pg.Pool): Router {
   router.put('/employee/:id/departure', admin, async (req, res) => {
     const id = uuid.parse(req.params.id);
     const { date, reason } = departureSchema.parse(req.body);
-    const { rows } = await pool.query('SELECT hire_date AS "hireDate" FROM employees WHERE id = $1', [id]);
-    if (!rows[0]) throw new HttpError(404, 'Employé introuvable.');
-    if (date && date < rows[0].hireDate) throw new HttpError(400, 'Le départ précède la date d’embauche.');
-    await pool.query(
-      'UPDATE employees SET departure_date = $2, departure_reason = $3 WHERE id = $1', [id, date, date && reason],
-    );
+    await transaction(pool, async (client) => {
+      const { rows } = await client.query(
+        `SELECT hire_date AS "hireDate", departure_date AS date, departure_reason AS reason,
+                EXISTS (SELECT 1 FROM settlements s JOIN payslips p ON p.employee_id = s.employee_id AND p.month = s.month
+                         WHERE s.employee_id = e.id) AS settled
+           FROM employees e WHERE id = $1 FOR UPDATE`, [id],
+      );
+      const before = rows[0];
+      if (!before) throw new HttpError(404, 'Employé introuvable.');
+      if (date && date < before.hireDate) throw new HttpError(400, 'Le départ précède la date d’embauche.');
+      if (before.date === date && (!date || before.reason === reason)) return;
+      // Le solde de tout compte dépend de la date et du motif : il est à refaire.
+      if (before.settled) throw new HttpError(409, 'Le solde de tout compte est validé : annulez d’abord la validation de la dernière fiche.');
+      await client.query('DELETE FROM settlements WHERE employee_id = $1', [id]);
+      await client.query(
+        'UPDATE employees SET departure_date = $2, departure_reason = $3 WHERE id = $1', [id, date, date && reason],
+      );
+    });
     res.status(204).end();
   });
 

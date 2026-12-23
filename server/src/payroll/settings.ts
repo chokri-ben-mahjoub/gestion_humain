@@ -21,6 +21,9 @@ export const settingsSchema = z.object({
   /** S'ajoute au salaire du mois, qui paie déjà le jour férié : 1 = journée payée double. */
   holidayRate: z.coerce.number().min(0).max(5).default(1),
   lateDeduction: amount,
+  /** Indemnité de licenciement proposée : jours de salaire par mois de service, et plafond en mois de salaire. */
+  severanceDaysPerMonth: z.coerce.number('Valeur invalide.').min(0, 'Valeur invalide.').max(31).default(1),
+  severanceCapMonths: z.coerce.number('Valeur invalide.').min(0, 'Valeur invalide.').max(60).default(3),
   contributions: z.array(z.object({
     label: text.min(1, 'Nom de cotisation requis.'), employeeRate: rate, employerRate: rate,
   })).max(15),
@@ -55,6 +58,8 @@ export const DEFAULT_SETTINGS: Settings = {
   weekendRate: 2,
   holidayRate: 1,
   lateDeduction: 0,
+  severanceDaysPerMonth: 1,
+  severanceCapMonths: 3,
   contributions: [{ label: 'CNSS', employeeRate: 9.68, employerRate: 17.07 }],
   tax: {
     professionalRate: 10,
