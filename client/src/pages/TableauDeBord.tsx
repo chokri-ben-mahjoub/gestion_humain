@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import Icon, { type IconName } from '../components/Icon';
 import { Avatar, Badge, Empty, Loaded, PageTitle } from '../components/ui';
 import PointageCard from '../components/PointageCard';
-import { fullDate, leaveTypes, period, shortDate, weekDate } from '../format';
+import { deadlineKinds, fullDate, leaveTypes, period, shortDate, weekDate } from '../format';
 import { t } from '../i18n';
 
 function Figure({ label, value, detail, icon, to, accent }: {
@@ -58,9 +58,6 @@ function Trend({ data }: { data: Dashboard['trend'] }) {
 }
 
 function Deadlines({ list, today }: { list: Deadline[]; today: string }) {
-  const labels = {
-    depart: t('Départ de l’entreprise'), fin: t('Fin de contrat'), essai: t('Fin de période d’essai'), fin_manquante: t('Date de fin à saisir'),
-  };
   return (
     <section className="card lg:col-span-3">
       <h2 className="text-lg font-extrabold">{t('Échéances à suivre')}</h2>
@@ -73,7 +70,7 @@ function Deadlines({ list, today }: { list: Deadline[]; today: string }) {
               <Avatar name={d.employee} id={d.employeeId} />
               <span className="min-w-0 flex-1 text-sm">
                 <span className="block truncate font-bold">{d.employee}</span>
-                <span className="block text-muted">{labels[d.kind]}{d.day && ` · ${fullDate(d.day)}`}</span>
+                <span className="block text-muted">{deadlineKinds[d.kind]}{d.day && ` · ${fullDate(d.day)}`}</span>
               </span>
               {late && <Badge tone="bad">{d.kind === 'depart' ? t('Compte à désactiver') : t('Dépassé')}</Badge>}
             </li>

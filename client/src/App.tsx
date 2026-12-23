@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import type { Role, User } from './api';
 import { useAuth } from './auth';
 import Icon, { type IconName } from './components/Icon';
 import { Avatar } from './components/ui';
 import Langue from './components/Langue';
+import Notifications from './components/Notifications';
 import { roles } from './format';
 import Accueil from './pages/Accueil';
 import Compte, { PasswordForm } from './pages/Compte';
@@ -37,10 +38,10 @@ function Home() {
   return useAuth().user?.role === 'employe' ? <Accueil /> : <TableauDeBord />;
 }
 
-export function Logo({ light = false }: { light?: boolean }) {
+export function Logo({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
   return (
     <Link to="/" className={`flex items-center gap-2.5 font-display text-xl font-extrabold ${light ? 'text-white' : ''}`}>
-      <img src="/icon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/15" />{t('Équipage')}
+      <img src="/icon.svg" alt="" className="size-9 rounded-xl ring-1 ring-white/15" /><span className={compact ? 'max-[26rem]:sr-only' : ''}>{t('Équipage')}</span>
     </Link>
   );
 }
@@ -57,6 +58,8 @@ function ThemeButton({ className }: { className: string }) {
 
 function Shell({ user }: { user: User }) {
   const { signOut } = useAuth();
+  // Chaque navigation repart de l'onglet demandé, même depuis la page déjà ouverte.
+  const { key } = useLocation();
   const allowed = pages.filter((p) => p.roles.includes(user.role));
   const name = `${user.firstName} ${user.lastName}`;
   return (
@@ -81,6 +84,7 @@ function Shell({ user }: { user: User }) {
           </Link>
           <div className="mt-3 flex flex-wrap gap-2">
             <Langue className="rounded-xl bg-white/10 px-2.5 hover:bg-white/20" />
+            <Notifications className="grid size-10 cursor-pointer place-items-center rounded-xl bg-white/10 hover:bg-white/20" />
             <ThemeButton className="grid size-10 cursor-pointer place-items-center rounded-xl bg-white/10 hover:bg-white/20" />
             <button type="button" onClick={signOut} className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 text-sm font-bold hover:bg-white/20">
               <Icon name="logout" className="size-4" />{t('Déconnexion')}
@@ -90,9 +94,10 @@ function Shell({ user }: { user: User }) {
       </aside>
 
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur lg:hidden">
-        <Logo />
+        <Logo compact />
         <div className="flex items-center gap-2">
           <Langue className="btn-ghost !min-h-10 !px-2.5" />
+          <Notifications className="btn-ghost !min-h-10 !px-2.5" />
           <ThemeButton className="btn-ghost !min-h-10 !px-2.5" />
           <Link to="/compte" aria-label={t('Mon compte')}><Avatar name={name} id={user.id} /></Link>
         </div>
@@ -100,7 +105,7 @@ function Shell({ user }: { user: User }) {
 
       <main className="mx-auto max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-10">
         <Routes>
-          {allowed.map((p) => <Route key={p.path} path={p.path} element={<div className="rise">{p.element}</div>} />)}
+          {allowed.map((p) => <Route key={p.path} path={p.path} element={<div key={key} className="rise">{p.element}</div>} />)}
           <Route path="/compte" element={<div className="rise"><Compte /></div>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

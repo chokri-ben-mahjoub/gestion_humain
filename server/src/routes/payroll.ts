@@ -5,6 +5,7 @@ import { requireAuth } from '../auth.js';
 import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
+import { clearNotifications, notifyPayslip, payslipSource } from '../notify.js';
 import { computePayslip } from '../payroll/compute.js';
 import { renderPayslip, type Sheet } from '../payroll/pdf.js';
 import { loadSettings, settingsSchema } from '../payroll/settings.js';
@@ -230,6 +231,7 @@ export function payrollRouter(pool: pg.Pool): Router {
       for (const r of payslip.repayments) {
         await client.query('INSERT INTO loan_repayments (loan_id, month, amount) VALUES ($1, $2, $3)', [r.loanId, p.month, r.amount]);
       }
+      await notifyPayslip(client, p.employeeId, p.month);
     });
     res.status(204).end();
   });
@@ -242,6 +244,7 @@ export function payrollRouter(pool: pg.Pool): Router {
         'DELETE FROM payslips WHERE employee_id = $1 AND month = $2', [p.employeeId, p.month],
       );
       if (!rowCount) throw new HttpError(404, 'Cette fiche n’est pas validée.');
+      await clearNotifications(client, payslipSource(p.employeeId, p.month));
       // Les mensualités de ce mois redeviennent dues.
       await client.query(
         'DELETE FROM loan_repayments WHERE month = $2 AND loan_id IN (SELECT id FROM loans WHERE employee_id = $1)',

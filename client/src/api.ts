@@ -81,6 +81,17 @@ export interface AdminRequest {
   /** Présente quand un document a été établi. */
   reference: string | null;
 }
+/** Demande concernée par une notification. */
+type NotifiedRequest =
+  | { about: 'conge'; type: LeaveType; startDate: string; endDate: string }
+  | { about: 'pret'; type: Loan['kind'] }
+  | { about: 'administrative'; type: AdminRequest['type'] };
+export type Notification = { id: string; read: boolean; day: string } & (
+  | { kind: 'demande'; data: NotifiedRequest & { employee: string } }
+  | { kind: 'decision'; data: NotifiedRequest & { status: 'approuve' | 'refuse' | 'annule' } }
+  | { kind: 'paie'; data: { month: string } }
+  | { kind: 'echeance'; data: Deadline }
+);
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };
   currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;

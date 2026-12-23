@@ -16,6 +16,7 @@ import { employeesRouter } from './routes/employees.js';
 import { holidaysRouter } from './routes/holidays.js';
 import { leavesRouter } from './routes/leaves.js';
 import { loansRouter } from './routes/loans.js';
+import { notificationsRouter } from './routes/notifications.js';
 import { payrollRouter } from './routes/payroll.js';
 import { requestsRouter } from './routes/requests.js';
 
@@ -52,6 +53,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/attendance', attendanceRouter(pool));
   app.use('/api/dashboard', dashboardRouter(pool));
   app.use('/api/loans', loansRouter(pool));
+  app.use('/api/notifications', notificationsRouter(pool));
   app.use('/api/payroll', payrollRouter(pool));
   app.use('/api/requests', requestsRouter(pool));
 
