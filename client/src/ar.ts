@@ -755,4 +755,11 @@ export const ar: Record<string, string> = {
   'Cette action est définitive : les données supprimées ne peuvent pas être récupérées.': 'هذا الإجراء نهائي: لا يمكن استرجاع البيانات المحذوفة.',
   'Votre mot de passe': 'كلمة المرور الخاصة بك', 'Tapez VIDER pour confirmer.': 'اكتب VIDER للتأكيد.',
   'Supprimer définitivement': 'حذف نهائي',
+  'Données de démonstration': 'بيانات تجريبية', 'Charger les données de démonstration': 'تحميل البيانات التجريبية',
+  'Ajoute neuf personnes fictives avec leurs services, contrats, salaires, congés et trois semaines de présences. Possible seulement quand les données ont été vidées.':
+    'يضيف تسعة أشخاص وهميين مع أقسامهم وعقودهم ورواتبهم وإجازاتهم وثلاثة أسابيع من الحضور. ممكن فقط بعد حذف البيانات.',
+  'Les comptes (karim.trabelsi@demo.test, sami.gharbi@demo.test…) utilisent votre mot de passe.':
+    'الحسابات (karim.trabelsi@demo.test، sami.gharbi@demo.test…) تستعمل كلمة المرور الخاصة بك.',
+  '{n} personnes de démonstration ajoutées.': 'تمت إضافة {n} أشخاص تجريبيين.',
+  'Videz d’abord les données : la démonstration s’ajoute à une base vide.': 'احذف البيانات أولا: تضاف البيانات التجريبية إلى قاعدة فارغة.',
 };

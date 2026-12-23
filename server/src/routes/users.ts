@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { PAGES, requireAuth, type Role } from '../auth.js';
 import { config } from '../config.js';
+import { addDemo } from '../db/demo.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
 import { record, recordChanges, snapshot } from '../history.js';
@@ -38,6 +39,8 @@ const RESET_TABLES = [
   'admin_requests', 'notifications', 'expenses', 'objectives', 'reviews', 'settlements', 'shift_assignments',
   'punches', 'clock_users', 'action_log',
 ];
+
+const demoSchema = z.object({ password: z.string().min(1, 'Mot de passe requis.').max(200) });
 
 const resetSchema = z.object({
   password: z.string().min(1, 'Mot de passe requis.').max(200),
@@ -107,13 +110,20 @@ export function usersRouter(pool: pg.Pool): Router {
   });
 
   /** Efface toutes les données ; seul le compte de l'administrateur qui le demande est gardé. */
-  router.post('/reset', ...limit(5, 'Trop de tentatives. Réessayez dans quelques minutes.'), admin, async (req, res) => {
-    const data = resetSchema.parse(req.body);
-    const id = req.account!.id;
-    const { rows } = await pool.query('SELECT password_hash FROM employees WHERE id = $1', [id]);
-    if (!(await bcrypt.compare(data.password, rows[0].password_hash))) {
+  const limiter = () => limit(10, 'Trop de tentatives. Réessayez dans quelques minutes.');
+  /** Renvoie l'empreinte du mot de passe de l'administrateur après l'avoir vérifié. */
+  const checkPassword = async (id: string, password: string): Promise<string> => {
+    const { rows } = await pool.query<{ password_hash: string }>('SELECT password_hash FROM employees WHERE id = $1', [id]);
+    if (!(await bcrypt.compare(password, rows[0]!.password_hash))) {
       throw new HttpError(400, 'Le mot de passe actuel est incorrect.');
     }
+    return rows[0]!.password_hash;
+  };
+
+  router.post('/reset', admin, ...limiter(), async (req, res) => {
+    const data = resetSchema.parse(req.body);
+    const id = req.account!.id;
+    await checkPassword(id, data.password);
     await transaction(pool, async (client) => {
       await client.query(`TRUNCATE ${RESET_TABLES.join(', ')} RESTART IDENTITY`);
       await client.query('UPDATE employees SET manager_id = NULL, department_id = NULL WHERE id = $1', [id]);
@@ -121,6 +131,21 @@ export function usersRouter(pool: pg.Pool): Router {
       await client.query('DELETE FROM departments');
     });
     res.status(204).end();
+  });
+
+  /** Ajoute des personnes fictives, avec le mot de passe de l'administrateur ; seulement sur une base vidée. */
+  router.post('/demo', admin, ...limiter(), async (req, res) => {
+    const data = demoSchema.parse(req.body);
+    const id = req.account!.id;
+    const hash = await checkPassword(id, data.password);
+    const people = await transaction(pool, async (client) => {
+      await client.query('LOCK TABLE employees IN SHARE ROW EXCLUSIVE MODE');
+      if ((await client.query('SELECT 1 FROM employees WHERE id <> $1 LIMIT 1', [id])).rowCount) {
+        throw new HttpError(409, 'Videz d’abord les données : la démonstration s’ajoute à une base vide.');
+      }
+      return addDemo(client, id, hash);
+    });
+    res.status(201).json({ people });
   });
 
   router.put('/:id', admin, async (req, res) => {
