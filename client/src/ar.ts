@@ -7,6 +7,8 @@ export const ar: Record<string, string> = {
   'Passer au thème sombre': 'التبديل إلى المظهر الداكن', 'Chargement…': 'جارٍ التحميل…',
   'Chargement': 'جارٍ التحميل', 'Le premier accès peut prendre une minute.': 'قد يستغرق الدخول الأول دقيقة.',
   'Fermer': 'إغلاق', 'Enregistrer': 'حفظ', '→': '←',
+  'Une nouvelle version est disponible': 'يتوفر إصدار جديد', 'Mettre à jour': 'تحديث', 'Plus tard': 'لاحقا',
+  'Enregistrez votre saisie en cours avant de mettre à jour.': 'احفظ ما تكتبه قبل التحديث.',
   // Rôles, contrats, statuts
   'Administrateur RH': 'مسؤول الموارد البشرية', 'Manager': 'مدير', 'Employé': 'موظف',
   'CDI': 'عقد غير محدد المدة', 'CDD': 'عقد محدد المدة', 'Stage': 'تربص', 'Freelance': 'عمل حر',
