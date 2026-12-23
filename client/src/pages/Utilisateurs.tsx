@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, type Account, type ClosedPages, type Page } from '../api';
 import { useAuth } from '../auth';
 import EmployeeForm, { TemporaryPassword } from '../components/EmployeeForm';
+import History from '../components/History';
 import Icon from '../components/Icon';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
 import { pageNames, roles } from '../format';
@@ -205,15 +206,15 @@ function Access() {
 }
 
 export default function Utilisateurs() {
-  const [view, setView] = useState(useStartView(['comptes', 'acces']));
+  const [view, setView] = useState(useStartView(['comptes', 'acces', 'historique']));
   const [creating, setCreating] = useState(false);
   return (
     <>
       <PageTitle title={t('Utilisateurs')} subtitle={t('Comptes, rôles et mots de passe')}>
-        <Segmented value={view} onChange={setView} options={[['comptes', t('Comptes')], ['acces', t('Accès par rôle')]]} />
+        <Segmented value={view} onChange={setView} options={[['comptes', t('Comptes')], ['acces', t('Accès par rôle')], ['historique', t('Historique')]]} />
         {view === 'comptes' && <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />{t('Ajouter un utilisateur')}</button>}
       </PageTitle>
-      {view === 'comptes' ? <Users /> : <Access />}
+      {view === 'comptes' ? <Users /> : view === 'acces' ? <Access /> : <History />}
       {creating && <EmployeeForm employee={null} onClose={() => setCreating(false)} />}
     </>
   );

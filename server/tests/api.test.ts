@@ -940,6 +940,63 @@ describe('utilisateurs', () => {
   });
 });
 
+describe('historique des actions', () => {
+  const history = async (query = '') => (await as('admin').get(`/api/users/history${query}`)).body;
+  const last = async () => (await history()).items[0];
+  beforeAll(() => create('suivi'));
+
+  it('se réserve aux RH', async () => {
+    expect((await as('suivi').get('/api/users/history')).status).toBe(403);
+    expect((await as('chef').get('/api/users/history')).status).toBe(403);
+  });
+
+  it('note la création, puis le mot de passe choisi par la personne', async () => {
+    const [own, created] = (await history()).items;
+    expect(own).toMatchObject({ action: 'mot_de_passe', actorId: ids.suivi, targetId: ids.suivi, day: now().day });
+    expect(created).toMatchObject({ action: 'creation', actor: 'Ada Admin', targetId: ids.suivi, data: { role: 'employe' } });
+  });
+
+  it('garde l’avant et l’après du compte, mais seulement le nom des champs privés', async () => {
+    const user = { firstName: 'Test', lastName: 'suivi', email: 'suivi@test.fr', role: 'manager', isActive: true };
+    await as('admin').put(`/api/users/${ids.suivi}`, user);
+    const changed = await last();
+    expect(changed).toMatchObject({ action: 'modification', actorId: ids.admin, data: { changes: { role: ['employe', 'manager'] } } });
+    await as('admin').put(`/api/users/${ids.suivi}`, user);
+    expect((await last()).id).toBe(changed.id);
+    await as('admin').put(`/api/employees/${ids.suivi}`, person('suivi@test.fr', { role: 'manager', salary: 4321, nationalId: '09876543' }));
+    expect((await last()).data).toEqual({ changes: { salary: null, personal: null } });
+  });
+
+  it('n’enregistre ni action refusée ni mot de passe', async () => {
+    const before = (await last()).id;
+    const refused = await as('admin').put(`/api/users/${ids.suivi}`,
+      { firstName: 'Test', lastName: 'suivi', email: 'admin@test.fr', role: 'manager', isActive: true });
+    expect(refused.status).toBe(409);
+    expect((await last()).id).toBe(before);
+    await as('admin').post(`/api/employees/${ids.suivi}/password`, { password: 'secret-a-ne-pas-noter' });
+    expect(await last()).toMatchObject({ action: 'mot_de_passe', actorId: ids.admin, targetId: ids.suivi, data: {} });
+  });
+
+  it('note les pages fermées et rouvertes', async () => {
+    await as('admin').put('/api/users/access', { manager: ['paie'], employe: [] });
+    expect(await last()).toMatchObject({ action: 'acces', target: null, data: { opened: [], closed: ['manager:paie'] } });
+    await as('admin').put('/api/users/access', { manager: [], employe: ['paie'] });
+    expect((await last()).data).toEqual({ opened: ['manager:paie'], closed: ['employe:paie'] });
+    await as('admin').put('/api/users/access', { manager: [], employe: [] });
+  });
+
+  it('filtre et donne la suite', async () => {
+    const { items } = await history('?action=acces');
+    expect(new Set(items.map((i: { action: string }) => i.action))).toEqual(new Set(['acces']));
+    const next = await history(`?action=acces&before=${items[0].id}`);
+    expect(next.items[0].id).toBe(items[1].id);
+    await pool.query("INSERT INTO action_log (action) SELECT 'acces' FROM generate_series(1, 51)");
+    const page = await history();
+    expect(page.items).toHaveLength(50);
+    expect(page.more).toBe(true);
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

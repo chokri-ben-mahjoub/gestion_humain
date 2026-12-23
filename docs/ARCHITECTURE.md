@@ -25,6 +25,7 @@ erDiagram
   employees ||--o{ reviews : "évalué par"
   employees ||--o{ objectives : "objectifs"
   closed_pages
+  employees ||--o{ action_log : "historique"
 ```
 
 | Table | Contenu principal |
@@ -37,6 +38,7 @@ erDiagram
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note |
 | `refresh_tokens` | empreintes des sessions |
 | `closed_pages` | pages fermées à un rôle ; sans ligne, la page est ouverte |
+| `action_log` | historique des actions sur les comptes et les accès : auteur, personne, changement, date |
 | `holidays` | jours fériés : date et nom |
 | `payroll_settings` | taux, cotisations, barème et en-tête des fiches (une ligne) |
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
@@ -67,7 +69,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
 | Évaluations | toutes, sauf la sienne en tant qu'évaluateur | évaluer son équipe | les siennes |
 | Notifications (cloche) | demandes à traiter, échéances, réponses reçues | congés de son équipe, échéances, réponses reçues | réponses reçues |
-| Utilisateurs | comptes, rôles, mots de passe, accès par rôle | — | — |
+| Utilisateurs | comptes, rôles, mots de passe, accès par rôle, historique | — | — |
 | Mon compte | oui | oui | oui |
 
 ## Règles
@@ -75,6 +77,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Les droits sont vérifiés par l'API à chaque requête. L'interface ne fait que masquer.
 - Ce tableau donne les accès de départ. L'administrateur RH peut fermer des pages aux managers et aux employés (Utilisateurs, onglet « Accès par rôle ») ; l'API refuse alors les requêtes de la page (`page()` dans `server/src/auth.ts`). Les accès de l'administrateur RH ne se ferment pas.
 - Une page fermée disparaît aussi du tableau de bord et des notifications. Si Congés est fermé aux managers, les demandes sont annoncées aux RH.
+- L'historique note les créations, les modifications de fiche ou de compte, les mots de passe et les accès par rôle, dans la même transaction que l'action (`server/src/history.ts`). Il garde l'avant et l'après du nom, de l'e-mail, du rôle et de l'état du compte ; pour les autres champs (salaire, CIN…), seulement leur nom. Aucun mot de passe n'y figure. L'application ne permet ni de le modifier ni de l'effacer.
 - « Équipe » = les personnes dont le manager est le responsable direct.
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.

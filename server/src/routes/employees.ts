@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { page, requireAuth, visible, type Account } from '../auth.js';
 import { HttpError } from '../errors.js';
 import { transaction } from '../db/pool.js';
+import { record, recordChanges, snapshot } from '../history.js';
 import { checkContract } from './contracts.js';
 import { applyRights, checkOwnRights, role } from './users.js';
 import { contractType, email, isoDate, newPassword, optionalDate, optionalId, optionalText, personName, uuid } from '../validation.js';
@@ -206,6 +207,7 @@ export function employeesRouter(pool: pg.Pool): Router {
         'INSERT INTO contracts (employee_id, type, start_date, end_date, trial_end) VALUES ($1, $2, $3, $4, $5)',
         [rows[0].id, data.contract, data.hireDate, data.contractEnd, data.trialEnd],
       );
+      await record(client, req.account!.id, 'creation', rows[0].id, { role: data.role });
       return rows[0].id as string;
     }).catch((error) => { throw duplicate(error); });
     // Affiché une seule fois à l'administrateur.
@@ -217,6 +219,8 @@ export function employeesRouter(pool: pg.Pool): Router {
     const data = schema.parse(req.body);
     checkOwnRights(req.account!.id, id, data);
     await transaction(pool, async (client) => {
+      const before = await snapshot(client, id);
+      if (!before) throw new HttpError(404, 'Employé introuvable.');
       await checkManager(client, data.managerId, id);
       // Corriger la date d'embauche déplace aussi le début du premier contrat.
       await client.query(
@@ -224,7 +228,7 @@ export function employeesRouter(pool: pg.Pool): Router {
           WHERE e.id = $1 AND c.employee_id = e.id AND c.start_date = e.hire_date AND e.hire_date <> $2`,
         [id, data.hireDate],
       );
-      const { rowCount } = await client.query(
+      await client.query(
         `UPDATE employees SET first_name = $1, last_name = $2, email = $3, phone = $4, job_title = $5,
                 department_id = $6, manager_id = $7, role = $8, hire_date = $9,
                 annual_leave_days = $10, is_active = $11, birth_date = $12, address = $13, national_id = $14,
@@ -232,8 +236,8 @@ export function employeesRouter(pool: pg.Pool): Router {
                 emergency_phone = $19, salary = $20 WHERE id = $21`,
         [...values(data), id],
       );
-      if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
       await applyRights(client, id, data);
+      await recordChanges(client, req.account!.id, id, before);
     }).catch((error) => { throw duplicate(error); });
     res.status(204).end();
   });
@@ -243,13 +247,17 @@ export function employeesRouter(pool: pg.Pool): Router {
     const id = uuid.parse(req.params.id);
     if (id === req.account!.id) throw new HttpError(400, 'Changez votre mot de passe depuis « Mon compte ».');
     const password = z.object({ password: newPassword.optional() }).parse(req.body ?? {}).password ?? temporaryPassword();
-    const { rowCount } = await pool.query(
-      `UPDATE employees SET password_hash = $2, password_version = password_version + 1,
-              must_change_password = true WHERE id = $1`,
-      [id, await bcrypt.hash(password, 12)],
-    );
-    if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
-    await pool.query('DELETE FROM refresh_tokens WHERE employee_id = $1', [id]);
+    const hash = await bcrypt.hash(password, 12);
+    await transaction(pool, async (client) => {
+      const { rowCount } = await client.query(
+        `UPDATE employees SET password_hash = $2, password_version = password_version + 1,
+                must_change_password = true WHERE id = $1`,
+        [id, hash],
+      );
+      if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
+      await client.query('DELETE FROM refresh_tokens WHERE employee_id = $1', [id]);
+      await record(client, req.account!.id, 'mot_de_passe', id);
+    });
     res.json({ temporaryPassword: password });
   });
 

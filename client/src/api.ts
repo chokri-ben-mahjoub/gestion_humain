@@ -9,6 +9,15 @@ export interface Account {
   id: string; matricule: string; firstName: string; lastName: string; email: string; role: Role;
   isActive: boolean; mustChangePassword: boolean; reports: number;
 }
+/** Action de l'historique ; sans valeurs (`null`) quand le champ modifié est privé. */
+export type HistoryItem = {
+  id: number; actor: string | null; actorId: string | null; target: string | null; targetId: string | null; day: string; time: string;
+} & (
+  | { action: 'creation'; data: { role: Role } }
+  | { action: 'modification'; data: { changes: Record<string, [string | boolean, string | boolean] | null> } }
+  | { action: 'mot_de_passe'; data: object }
+  | { action: 'acces'; data: { opened: string[]; closed: string[] } }
+);
 export interface User {
   id: string; firstName: string; lastName: string; email: string; role: Role;
   jobTitle: string; mustChangePassword: boolean;
