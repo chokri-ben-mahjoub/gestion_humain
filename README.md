@@ -28,7 +28,7 @@ Données de démonstration (base vide, en local seulement) : ajouter `DEMO_PASSW
 | API | Render (`render.yaml`) | `DATABASE_URL`, `JWT_SECRET` |
 | Interface | Vercel (dossier `client`) | adresse de l'API dans `client/vercel.json` |
 
-Chaque fusion dans `main` déploie l'API et l'interface. La vérification GitHub (`.github/workflows/verification.yml`) lance les tests et les constructions sur chaque pull request.
+Chaque fusion dans `main` déploie l'API et l'interface. La vérification GitHub (`.github/workflows/verification.yml`) lance les tests et les constructions sur chaque pull request. Elle doit réussir pour fusionner : la branche `main` est protégée.
 
 Après un déploiement, l'application déjà ouverte propose de se mettre à jour (`client/src/components/MiseAJour.tsx`).
 
