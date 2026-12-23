@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import type pg from 'pg';
 import { ZodError } from 'zod';
 import { now } from './clock.js';
+import { page } from './auth.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { attendanceRouter } from './routes/attendance.js';
@@ -21,6 +22,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { payrollRouter } from './routes/payroll.js';
 import { requestsRouter } from './routes/requests.js';
 import { reviewsRouter } from './routes/reviews.js';
+import { usersRouter } from './routes/users.js';
 
 export function createApp(pool: pg.Pool) {
   const app = express();
@@ -50,16 +52,17 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/contracts', contractsRouter(pool));
   app.use('/api/departments', departmentsRouter(pool));
   app.use('/api/documents', documentsRouter(pool));
-  app.use('/api/expenses', expensesRouter(pool));
+  app.use('/api/expenses', page('paie'), expensesRouter(pool));
   app.use('/api/holidays', holidaysRouter(pool));
-  app.use('/api/leaves', leavesRouter(pool));
-  app.use('/api/attendance', attendanceRouter(pool));
+  app.use('/api/leaves', page('conges'), leavesRouter(pool));
+  app.use('/api/attendance', page('presences'), attendanceRouter(pool));
   app.use('/api/dashboard', dashboardRouter(pool));
-  app.use('/api/loans', loansRouter(pool));
+  app.use('/api/loans', page('paie'), loansRouter(pool));
   app.use('/api/notifications', notificationsRouter(pool));
-  app.use('/api/payroll', payrollRouter(pool));
-  app.use('/api/requests', requestsRouter(pool));
-  app.use('/api/reviews', reviewsRouter(pool));
+  app.use('/api/payroll', page('paie'), payrollRouter(pool));
+  app.use('/api/requests', page('demandes'), requestsRouter(pool));
+  app.use('/api/reviews', page('evaluations'), reviewsRouter(pool));
+  app.use('/api/users', usersRouter(pool));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ message: 'Ressource introuvable' });

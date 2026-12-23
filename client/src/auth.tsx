@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, keepSession, refreshSession, request, watchSessionLost, type Session, type User } from './api';
+import { api, keepSession, refreshSession, request, watchSessionLost, type Page, type Session, type User } from './api';
 
 interface Auth {
   user: User | null;
@@ -41,6 +41,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   };
   return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
+}
+
+/** Dit si une page est ouverte au rôle de la personne connectée. */
+export function useOpenPage(): (page: Page) => boolean {
+  const { user } = useAuth();
+  return (page) => !user?.closedPages?.includes(page);
 }
 
 export function useAuth(): Auth {

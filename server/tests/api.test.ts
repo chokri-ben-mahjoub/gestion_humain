@@ -853,6 +853,93 @@ describe('évaluations', () => {
   });
 });
 
+describe('utilisateurs', () => {
+  const user = (name: string, extra: object = {}) => ({
+    firstName: 'Test', lastName: name, email: `${name}@test.fr`, role: 'employe', isActive: true, ...extra,
+  });
+  const access = (closed: object) => as('admin').put('/api/users/access', { manager: [], employe: [], ...closed });
+  beforeAll(async () => {
+    await create('gerant', { role: 'manager' });
+    await create('compte', { managerId: ids.gerant });
+  });
+
+  it('réserve la gestion aux RH', async () => {
+    for (const who of ['gerant', 'compte']) {
+      expect((await as(who).get('/api/users')).status).toBe(403);
+      expect((await as(who).get('/api/users/access')).status).toBe(403);
+      expect((await as(who).put('/api/users/access', { manager: [], employe: [] })).status).toBe(403);
+      expect((await as(who).put(`/api/users/${ids.compte}`, user('compte', { role: 'admin_rh' }))).status).toBe(403);
+      expect((await as(who).post(`/api/employees/${ids.admin}/password`, { password: PASSWORD })).status).toBe(403);
+    }
+    const list = (await as('admin').get('/api/users')).body;
+    expect(list.find((u: { id: string }) => u.id === ids.gerant)).toMatchObject({ role: 'manager', reports: 1 });
+    expect(JSON.stringify(list)).not.toContain('hash');
+  });
+
+  it('modifie l’identité et le rôle sans toucher au reste de la fiche', async () => {
+    const path = `/api/employees/${ids.compte}`;
+    const before = (await as('admin').get(path)).body;
+    expect((await as('admin').put(`/api/users/${ids.compte}`, user('compte', { firstName: 'Nouveau', role: 'manager' }))).status).toBe(204);
+    expect((await as('admin').get(path)).body).toEqual({ ...before, firstName: 'Nouveau', role: 'manager' });
+    expect((await as('compte').get('/api/dashboard')).status).toBe(200);
+    expect((await as('admin').put(`/api/users/${ids.compte}`, user('gerant'))).status).toBe(409);
+    await as('admin').put(`/api/users/${ids.compte}`, user('compte'));
+    expect((await as('compte').get('/api/dashboard')).status).toBe(403);
+    expect((await as('admin').put(`/api/users/${ids.admin}`, user('admin'))).status).toBe(400);
+  });
+
+  it('ferme une page à un rôle, dans l’API aussi, puis la rouvre', async () => {
+    const leave = { type: 'conge_paye', startDate: '2027-06-07', endDate: '2027-06-08' };
+    expect((await access({ manager: ['conges', 'employes', 'presences'], employe: ['paie'] })).status).toBe(204);
+    expect((await as('admin').get('/api/users/access')).body.employe).toEqual(['paie']);
+    for (const path of ['/api/payroll/me', '/api/loans', '/api/expenses', '/API/Loans']) {
+      expect((await as('compte').get(path)).status).toBe(403);
+      expect((await as('gerant').get(path)).status).toBe(200);
+      expect((await as('admin').get(path)).status).toBe(200);
+    }
+    for (const path of ['/api/employees', '/api/leaves', '/api/attendance/me']) expect((await as('gerant').get(path)).status).toBe(403);
+    expect((await as('gerant').get('/api/leaves/calendar?month=2027-06')).status).toBe(200);
+    expect((await as('gerant').get(`/api/employees/${ids.gerant}`)).status).toBe(200);
+    expect((await as('gerant').get('/api/dashboard')).body).toMatchObject({ trend: [], pendingLeaves: 0 });
+    expect((await login('compte@test.fr')).body.user.closedPages).toEqual(['paie']);
+    // Le responsable ne peut plus valider : la demande va aux RH.
+    const { id } = (await as('compte').post('/api/leaves', leave)).body;
+    const told = await pool.query('SELECT employee_id FROM notifications WHERE source = $1', [`conge:${id}`]);
+    expect(told.rows.map((r) => r.employee_id)).toContain(ids.admin);
+    expect(told.rows.map((r) => r.employee_id)).not.toContain(ids.gerant);
+    await as('admin').post(`/api/leaves/${id}/decision`, { decision: 'refuse', comment: 'Non' });
+    const seen = async () => (await as('compte').get('/api/notifications')).body;
+    expect((await seen()).unread).toBe(1);
+    await access({ employe: ['conges'] });
+    expect(await seen()).toEqual({ unread: 0, items: [] });
+    expect((await as('compte').get('/api/loans')).status).toBe(200);
+    await access({});
+    expect((await seen()).unread).toBe(1);
+    expect((await access({ employe: ['planning'] })).status).toBe(400);
+    expect((await as('admin').put('/api/users/access', { manager: [], employe: [], admin_rh: ['paie'] })).status).toBe(204);
+    expect((await as('admin').get('/api/payroll/me')).status).toBe(200);
+  });
+
+  it('accepte un mot de passe saisi, provisoire, et ferme les sessions', async () => {
+    const path = `/api/employees/${ids.compte}/password`;
+    expect((await as('admin').post(path, { password: 'court' })).status).toBe(400);
+    const chosen = 'choisi-par-les-rh';
+    expect((await as('admin').post(path, { password: chosen })).body.temporaryPassword).toBe(chosen);
+    expect((await as('compte').get('/api/leaves')).status).toBe(401);
+    expect((await login('compte@test.fr')).status).toBe(401);
+    expect((await login('compte@test.fr', chosen)).body.user.mustChangePassword).toBe(true);
+    expect((await as('admin').post(path, {})).body.temporaryPassword).toHaveLength(12);
+    expect((await as('admin').post(`/api/employees/${ids.admin}/password`, { password: chosen })).status).toBe(400);
+  });
+
+  it('désactive un compte et retire son équipe à un ancien manager', async () => {
+    await as('admin').put(`/api/users/${ids.gerant}`, user('gerant'));
+    expect((await as('admin').get(`/api/employees/${ids.compte}`)).body.managerId).toBeNull();
+    await as('admin').put(`/api/users/${ids.gerant}`, user('gerant', { isActive: false }));
+    expect((await login('gerant@test.fr')).status).toBe(403);
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

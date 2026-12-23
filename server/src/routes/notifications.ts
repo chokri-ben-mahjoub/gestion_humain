@@ -24,21 +24,31 @@ async function syncDeadlines(pool: pg.Pool, account: Account): Promise<void> {
   );
 }
 
+/** Écarte ce qui mène à une page fermée au rôle ($2 : pages fermées). */
+const OPEN = `CASE WHEN kind = 'paie' OR data->>'about' IN ('pret', 'frais') THEN 'paie'
+                   WHEN kind = 'evaluation' THEN 'evaluations'
+                   WHEN data->>'about' = 'conge' THEN 'conges'
+                   WHEN data->>'about' = 'administrative' THEN 'demandes'
+                   ELSE '' END <> ALL ($2::text[])`;
+
 export function notificationsRouter(pool: pg.Pool): Router {
   const router = Router();
 
   /** Mes trente dernières notifications et le nombre total de non lues. */
   router.get('/', requireAuth(pool), async (req, res) => {
-    const { id } = req.account!;
+    const { id, closedPages } = req.account!;
     await syncDeadlines(pool, req.account!);
     const [items, unread] = await Promise.all([
       pool.query(
         `SELECT id, kind, data, read_at IS NOT NULL AS read,
-                to_char(created_at AT TIME ZONE $2, 'YYYY-MM-DD') AS day
-           FROM notifications WHERE employee_id = $1 ORDER BY created_at DESC, id LIMIT 30`,
-        [id, config.timeZone],
+                to_char(created_at AT TIME ZONE $3, 'YYYY-MM-DD') AS day
+           FROM notifications WHERE employee_id = $1 AND ${OPEN} ORDER BY created_at DESC, id LIMIT 30`,
+        [id, closedPages, config.timeZone],
       ),
-      pool.query('SELECT count(*)::int AS count FROM notifications WHERE employee_id = $1 AND read_at IS NULL', [id]),
+      pool.query(
+        `SELECT count(*)::int AS count FROM notifications WHERE employee_id = $1 AND read_at IS NULL AND ${OPEN}`,
+        [id, closedPages],
+      ),
     ]);
     res.json({ unread: unread.rows[0].count, items: items.rows });
   });

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { manages, requireAuth, visible, type Account } from '../auth.js';
+import { page, manages, requireAuth, visible, type Account } from '../auth.js';
 import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { workingDays } from '../days.js';
@@ -83,7 +83,7 @@ export function leavesRouter(pool: pg.Pool): Router {
   });
 
   /** Absences approuvées ou en attente qui touchent le mois demandé. */
-  router.get('/calendar', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+  router.get('/calendar', page('planning'), requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
     const value = month.parse(req.query.month);
     const { rows } = await pool.query(
       `SELECT ${FIELDS} ${FROM}

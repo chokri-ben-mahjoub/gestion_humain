@@ -1,9 +1,19 @@
 import { t, translateError } from './i18n';
 
 export type Role = 'admin_rh' | 'manager' | 'employe';
+/** Pages que l'administrateur peut fermer à un rôle. */
+export type Page = 'employes' | 'conges' | 'planning' | 'presences' | 'paie' | 'demandes' | 'evaluations';
+export interface ClosedPages { manager: Page[]; employe: Page[] }
+/** Compte vu par l'administrateur ; `reports` : nombre de personnes dont il est responsable. */
+export interface Account {
+  id: string; matricule: string; firstName: string; lastName: string; email: string; role: Role;
+  isActive: boolean; mustChangePassword: boolean; reports: number;
+}
 export interface User {
   id: string; firstName: string; lastName: string; email: string; role: Role;
   jobTitle: string; mustChangePassword: boolean;
+  /** Absent tant que l'API n'est pas à jour. */
+  closedPages?: Page[];
 }
 export interface Session { accessToken: string; user: User }
 export type ContractType = 'cdi' | 'cdd' | 'stage' | 'freelance';

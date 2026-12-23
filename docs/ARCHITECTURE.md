@@ -24,6 +24,7 @@ erDiagram
   employees ||--o{ notifications : "reçoit"
   employees ||--o{ reviews : "évalué par"
   employees ||--o{ objectives : "objectifs"
+  closed_pages
 ```
 
 | Table | Contenu principal |
@@ -35,6 +36,7 @@ erDiagram
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note |
 | `refresh_tokens` | empreintes des sessions |
+| `closed_pages` | pages fermées à un rôle ; sans ligne, la page est ouverte |
 | `holidays` | jours fériés : date et nom |
 | `payroll_settings` | taux, cotisations, barème et en-tête des fiches (une ligne) |
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
@@ -65,18 +67,21 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
 | Évaluations | toutes, sauf la sienne en tant qu'évaluateur | évaluer son équipe | les siennes |
 | Notifications (cloche) | demandes à traiter, échéances, réponses reçues | congés de son équipe, échéances, réponses reçues | réponses reçues |
+| Utilisateurs | comptes, rôles, mots de passe, accès par rôle | — | — |
 | Mon compte | oui | oui | oui |
 
 ## Règles
 
 - Les droits sont vérifiés par l'API à chaque requête. L'interface ne fait que masquer.
+- Ce tableau donne les accès de départ. L'administrateur RH peut fermer des pages aux managers et aux employés (Utilisateurs, onglet « Accès par rôle ») ; l'API refuse alors les requêtes de la page (`page()` dans `server/src/auth.ts`). Les accès de l'administrateur RH ne se ferment pas.
+- Une page fermée disparaît aussi du tableau de bord et des notifications. Si Congés est fermé aux managers, les demandes sont annoncées aux RH.
 - « Équipe » = les personnes dont le manager est le responsable direct.
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
-- Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Aucun e-mail n'est nécessaire.
+- Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
 
 ## Notifications
 
