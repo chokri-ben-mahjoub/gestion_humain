@@ -1,4 +1,5 @@
 import type { AdminRequest, AttendanceStatus, Departure, LeaveStatus, LeaveType, Role } from './api';
+import { serverDay } from './api';
 import { locale, t } from './i18n';
 
 export const roles: Record<Role, string> = { admin_rh: t('Administrateur RH'), manager: t('Manager'), employe: t('Employé') };
@@ -37,8 +38,8 @@ export const monthName = (month: string) => format({ month: 'long', year: 'numer
 export const period = (start: string, end: string) =>
   start === end ? fullDate(start) : `${shortDate(start)} ${t('→')} ${fullDate(end)}`;
 
-/** Aujourd'hui selon l'appareil, au format AAAA-MM-JJ. */
-export const today = () => new Intl.DateTimeFormat('en-CA').format(new Date());
+/** Aujourd'hui selon le serveur, au format AAAA-MM-JJ. L'appareil ne sert qu'avant la première réponse. */
+export const today = () => serverDay ?? new Intl.DateTimeFormat('en-CA').format(new Date());
 export const shiftMonth = (month: string, by: number) => {
   const d = at(`${month}-01`);
   d.setUTCMonth(d.getUTCMonth() + by);

@@ -110,6 +110,9 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let refreshing: Promise<Session | null> | null = null;
 
+/** Jour de l'entreprise (AAAA-MM-JJ), joint par le serveur à chaque réponse. */
+export let serverDay: string | null = null;
+
 export async function request<T>(path: string, body?: unknown, method?: string, extra?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   // Un fichier part tel quel ; le reste part en JSON.
@@ -122,6 +125,7 @@ export async function request<T>(path: string, body?: unknown, method?: string, 
   }).catch(() => {
     throw new ApiError(0, t('Serveur injoignable.'));
   });
+  serverDay = res.headers.get('X-Server-Day') ?? serverDay;
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, translateError(data.message ?? 'Une erreur est survenue.'), data.code);

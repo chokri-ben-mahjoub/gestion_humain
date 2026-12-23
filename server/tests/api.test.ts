@@ -77,6 +77,14 @@ describe('jours ouvrés', () => {
   });
 });
 
+describe('jour du serveur', () => {
+  it('accompagne chaque réponse, même un refus', async () => {
+    for (const path of ['/api/health', '/api/employees']) {
+      expect((await request(app).get(path)).headers['x-server-day']).toBe(now().day);
+    }
+  });
+});
+
 describe('droits', () => {
   it('refuse sans connexion', async () => {
     expect((await request(app).get('/api/employees')).status).toBe(401);
