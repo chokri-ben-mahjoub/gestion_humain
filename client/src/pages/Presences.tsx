@@ -5,9 +5,10 @@ import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
 import Icon from '../components/Icon';
 import MonthHours from '../components/MonthHours';
+import Overtime from '../components/Overtime';
 import PointageCard from '../components/PointageCard';
 import Timeclock from '../components/Timeclock';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
 import { attendanceStatuses, duration, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
 import { t } from '../i18n';
 
@@ -132,16 +133,19 @@ function MyMonth() {
 export default function Presences() {
   const { role } = useAuth().user!;
   const lead = role !== 'employe';
-  const [view, setView] = useState<'equipe' | 'mois' | 'moi' | 'pointeuse'>(lead ? 'equipe' : 'moi');
+  type View = 'equipe' | 'mois' | 'moi' | 'heures' | 'pointeuse';
+  const allowed: View[] = lead ? ['equipe', 'mois', 'moi', 'heures', ...(role === 'admin_rh' ? ['pointeuse' as const] : [])] : ['moi', 'heures'];
+  const [view, setView] = useState<View>(useStartView(allowed));
   return (
     <>
       <PageTitle title={t('Présences')} subtitle={t('Présences, retards et absences')}>
-        {lead && <Segmented value={view} onChange={setView} options={[
-          ['equipe', t('Feuille du jour')], ['mois', t('Heures du mois')], ['moi', t('Mon pointage')],
+        <Segmented value={view} onChange={setView} options={lead ? [
+          ['equipe', t('Feuille du jour')], ['mois', t('Heures du mois')], ['moi', t('Mon pointage')], ['heures', t('Heures sup.')],
           ...(role === 'admin_rh' ? [['pointeuse', t('Pointeuse')] as ['pointeuse', string]] : []),
-        ]} />}
+        ] : [['moi', t('Mon pointage')], ['heures', t('Heures sup.')]]} />
       </PageTitle>
-      {view === 'equipe' ? <TeamSheet /> : view === 'mois' ? <MonthHours /> : view === 'pointeuse' ? <Timeclock /> : <MyMonth />}
+      {view === 'equipe' ? <TeamSheet /> : view === 'mois' ? <MonthHours /> : view === 'pointeuse' ? <Timeclock />
+        : view === 'heures' ? <Overtime /> : <MyMonth />}
     </>
   );
 }

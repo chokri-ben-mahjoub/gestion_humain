@@ -164,12 +164,20 @@ export interface ReviewedPerson {
   id: string; name: string; jobTitle: string; kind: Review['kind'] | null; day: string | null;
   status: Review['status'] | null; rating: number | null; objectives: number;
 }
+export type DayKind = 'semaine' | 'weekend' | 'ferie';
+export interface Overtime {
+  id: string; employeeId: string; employee: string; day: string; minutes: number; reason: string | null;
+  status: LeaveStatus; decisionComment: string | null; decidedBy: string | null; canDecide: boolean; canCancel: boolean;
+}
+/** Dépassement relevé par les présences, sans demande. */
+export interface DetectedOvertime { employeeId: string; employee: string; day: string; kind: DayKind; minutes: number }
 /** Demande concernée par une notification. */
 type NotifiedRequest =
   | { about: 'conge'; type: LeaveType; startDate: string; endDate: string }
   | { about: 'pret'; type: Loan['kind'] }
   | { about: 'frais'; type: Expense['category']; amount: number }
-  | { about: 'administrative'; type: AdminRequest['type'] };
+  | { about: 'administrative'; type: AdminRequest['type'] }
+  | { about: 'heures'; day: string; minutes: number };
 export type Notification = { id: string; read: boolean; day: string } & (
   | { kind: 'demande'; data: NotifiedRequest & { employee: string } }
   | { kind: 'decision'; data: NotifiedRequest & { status: 'approuve' | 'refuse' | 'annule' } }
@@ -186,7 +194,7 @@ export interface Settlement {
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };
   currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;
-  overtimeMinMinutes: number; overtimeRate: number; weekendRate: number; holidayRate: number; lateDeduction: number;
+  overtimeMinMinutes: number; overtimeRate: number; overtimeApproval: boolean; weekendRate: number; holidayRate: number; lateDeduction: number;
   severanceDaysPerMonth: number; severanceCapMonths: number;
   contributions: { label: string; employeeRate: number; employerRate: number }[];
   tax: {

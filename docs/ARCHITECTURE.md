@@ -19,6 +19,7 @@ erDiagram
   employees ||--o{ loans : "avances, prêts"
   loans ||--o{ loan_repayments : "remboursé par"
   employees ||--o{ expenses : "notes de frais"
+  employees ||--o{ overtime_requests : "heures supplémentaires"
   employees ||--o{ admin_requests : "demande"
   employees ||--o{ payslips : "fiches validées"
   employees ||--o{ notifications : "reçoit"
@@ -53,6 +54,7 @@ erDiagram
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
 | `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
 | `expenses` | notes de frais : dépense, reçu joint, décision, remboursement (paie ou versement direct) |
+| `overtime_requests` | heures supplémentaires déclarées : jour, durée, décision ; une seule en cours ou acceptée par jour |
 | `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
 | `settlements` | solde de tout compte : congés à payer, préavis, indemnité de départ |
 | `payslips` | copie figée de chaque fiche validée |
@@ -74,6 +76,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Planning des absences | tous | son équipe | — |
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
 | Heures du mois (onglet de Présences) | tous | son équipe | — |
+| Heures sup. (onglet de Présences) | valider, saisir pour tous, dépassements relevés | valider, saisir pour son équipe, dépassements relevés | déclarer les siennes |
 | Pointeuse (onglet de Présences) | appareils, numéros, horaires, import, règles | — | — |
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
@@ -168,6 +171,7 @@ Tout se règle dans Présences, onglet « Pointeuse ». Sans pointeuse (réglage
 - Un jour férié de semaine est payé sans saisie. Les heures travaillées ce jour-là s'ajoutent au salaire, avec leur coefficient (1 par défaut : journée payée double). Un férié tombant le week-end suit la règle du week-end.
 - Avances et prêts : la mensualité est retenue sur le net à partir du mois choisi, sans jamais le rendre négatif. Elle est comptée comme remboursée à la validation de la fiche ; annuler la validation la rend de nouveau due. Les plafonds légaux de retenue ne sont pas contrôlés.
 - Notes de frais : une note validée par les RH s'ajoute au net de la première fiche validée à partir du mois de la dépense, hors brut, cotisations et impôt, et sans servir à rembourser un prêt. Annuler la validation la rend de nouveau due. Les RH peuvent aussi la noter remboursée hors paie (seul moyen après la dernière fiche d'un départ).
+- Heures supplémentaires : par défaut, la paie compte les dépassements relevés par les présences. Avec le réglage « Payer seulement les heures supplémentaires validées », elle ne compte plus que les demandes acceptées du mois, au coefficient de la semaine, du week-end ou du férié selon le jour. Une demande va au responsable (aux RH s'il n'a pas la page Présences) ; saisie par le responsable ou les RH pour quelqu'un d'autre, elle est acceptée d'office. Rien ne change plus sur un mois dont la fiche est validée.
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.
 - Les valeurs de départ (Tunisie, 2026) sont à vérifier avant tout usage réel, puis à chaque loi de finances.

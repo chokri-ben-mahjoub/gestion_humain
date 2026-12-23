@@ -17,6 +17,8 @@ export const settingsSchema = z.object({
   overtimeMinMinutes: z.coerce.number().int().min(0).max(240),
   /** Coefficients : 1,75 = heure majorée de 75 %. */
   overtimeRate: z.coerce.number().min(0).max(5),
+  /** Vrai : seules les heures supplémentaires validées sont payées, et non les dépassements relevés par les présences. */
+  overtimeApproval: z.boolean().default(false),
   weekendRate: z.coerce.number().min(0).max(5),
   /** S'ajoute au salaire du mois, qui paie déjà le jour férié : 1 = journée payée double. */
   holidayRate: z.coerce.number().min(0).max(5).default(1),
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   breakMinutes: 60,
   overtimeMinMinutes: 15,
   overtimeRate: 1.75,
+  overtimeApproval: false,
   weekendRate: 2,
   holidayRate: 1,
   lateDeduction: 0,

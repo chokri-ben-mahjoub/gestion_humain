@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, type Notification } from '../api';
-import { deadlineKinds, expenseCategories, fullDate, leaveTypes, loanKinds, money, monthName, period, requestTypes, shortDate, today } from '../format';
+import { deadlineKinds, duration, expenseCategories, fullDate, leaveTypes, loanKinds, money, monthName, period, requestTypes, shortDate, today } from '../format';
 import { t } from '../i18n';
 import Icon, { type IconName } from './Icon';
 import { Alert, Empty, Loaded, Modal } from './ui';
@@ -12,6 +12,7 @@ const pages = {
   pret: { icon: 'money', demande: '/paie?vue=avances', decision: '/paie?vue=mesAvances' },
   frais: { icon: 'money', demande: '/paie?vue=frais', decision: '/paie?vue=mesFrais' },
   administrative: { icon: 'document', demande: '/demandes?vue=toutes', decision: '/demandes?vue=miennes' },
+  heures: { icon: 'clock', demande: '/presences?vue=heures', decision: '/presences?vue=heures' },
 } as const;
 
 /** Ce que la notification affiche, et la page qu'elle ouvre. */
@@ -33,7 +34,8 @@ function describe(n: Notification): { icon: IconName; title: string; detail: str
   const d = n.data;
   const detail = d.about === 'conge' ? `${leaveTypes[d.type]} · ${period(d.startDate, d.endDate)}`
     : d.about === 'pret' ? loanKinds[d.type]
-      : d.about === 'frais' ? `${expenseCategories[d.type]} · ${money(d.amount)}` : requestTypes[d.type];
+      : d.about === 'frais' ? `${expenseCategories[d.type]} · ${money(d.amount)}`
+        : d.about === 'heures' ? `${t('Heures supplémentaires')} · ${shortDate(d.day)} · ${duration(d.minutes)}` : requestTypes[d.type];
   const { icon } = pages[d.about];
   if (n.kind === 'demande') return { icon, title: t('Demande de {name}', { name: n.data.employee }), detail, to: pages[d.about].demande };
   const titles = { approuve: t('Demande acceptée'), refuse: t('Demande refusée'), annule: t('Demande annulée par les RH') };

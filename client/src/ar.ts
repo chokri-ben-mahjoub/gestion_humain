@@ -749,12 +749,28 @@ export const ar: Record<string, string> = {
   'Choisissez au moins un jour travaillé.': 'اختر يوم عمل واحدا على الأقل.',
   // Réinitialisation des données
   'Données': 'البيانات', 'Vider toutes les données': 'حذف كل البيانات',
-  'Supprime les employés, départements, congés, présences, pointages, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.':
-    'يحذف الموظفين والأقسام والإجازات والحضور والتسجيلات والأجور والعقود والقروض والطلبات ومصاريف المهام والتقييمات والوثائق والإشعارات والسجل. يبقى حسابك فقط، مع إعدادات الأجور وجهاز البصمة والمواقيت والعطل الرسمية والصلاحيات حسب الدور.',
+  'Supprime les employés, départements, congés, présences, pointages, heures supplémentaires, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.':
+    'يحذف الموظفين والأقسام والإجازات والحضور والتسجيلات والساعات الإضافية والأجور والعقود والقروض والطلبات ومصاريف المهام والتقييمات والوثائق والإشعارات والسجل. يبقى حسابك فقط، مع إعدادات الأجور وجهاز البصمة والمواقيت والعطل الرسمية والصلاحيات حسب الدور.',
   'Toutes les données ont été supprimées.': 'تم حذف كل البيانات.',
   'Cette action est définitive : les données supprimées ne peuvent pas être récupérées.': 'هذا الإجراء نهائي: لا يمكن استرجاع البيانات المحذوفة.',
   'Votre mot de passe': 'كلمة المرور الخاصة بك', 'Tapez VIDER pour confirmer.': 'اكتب VIDER للتأكيد.',
   'Supprimer définitivement': 'حذف نهائي',
+  // Heures supplémentaires
+  'Heures sup.': 'الساعات الإضافية', 'En semaine': 'أيام الأسبوع', 'Week-end': 'نهاية الأسبوع', 'Jour férié': 'عطلة رسمية',
+  'Déclarer des heures supplémentaires': 'التصريح بساعات إضافية', 'Déclarer des heures': 'التصريح بساعات', 'Déclarer': 'تصريح',
+  'Moi-même': 'أنا', 'Saisies pour une personne de votre équipe, les heures sont acceptées directement.': 'عند إدخالها لشخص من فريقك، تُقبل الساعات مباشرة.',
+  'Jour': 'اليوم', 'Heures': 'الساعات', 'Minutes': 'الدقائق',
+  'Seules les heures validées sont payées, avec la fiche de paie du mois.': 'تُدفع الساعات المقبولة فقط، مع كشف أجر الشهر.',
+  'La paie compte encore les dépassements relevés par les présences. Pour ne payer que les heures validées, activez-le dans les paramètres de paie.':
+    'ما زالت الأجور تحتسب التجاوزات المسجلة في الحضور. لدفع الساعات المقبولة فقط، فعّل ذلك في إعدادات الأجور.',
+  'Aucune heure déclarée ce mois-ci.': 'لا توجد ساعات مصرح بها هذا الشهر.',
+  'Validé ce mois-ci : {d}': 'المقبول هذا الشهر: {d}', 'Relevées par les présences': 'المسجلة في الحضور',
+  'Aucun dépassement sans demande.': 'لا يوجد تجاوز بدون طلب.', 'Mes heures': 'ساعاتي',
+  'Payer seulement les heures supplémentaires validées': 'دفع الساعات الإضافية المقبولة فقط',
+  'Sinon, la paie compte les dépassements relevés par les présences.': 'وإلا، تحتسب الأجور التجاوزات المسجلة في الحضور.',
+  'Au moins 15 minutes.': '15 دقيقة على الأقل.', 'Au plus 16 heures.': '16 ساعة على الأكثر.', 'Durée invalide.': 'مدة غير صالحة.',
+  'La fiche de paie de ce mois est déjà validée.': 'كشف أجر هذا الشهر مصادق عليه بالفعل.',
+  'Ce jour est à venir.': 'هذا اليوم لم يأت بعد.', 'Des heures sont déjà déclarées pour ce jour.': 'تم التصريح بساعات لهذا اليوم بالفعل.',
   'Données de démonstration': 'بيانات تجريبية', 'Charger les données de démonstration': 'تحميل البيانات التجريبية',
   'Ajoute neuf personnes fictives avec leurs services, contrats, salaires, congés et trois semaines de présences. Possible seulement quand les données ont été vidées.':
     'يضيف تسعة أشخاص وهميين مع أقسامهم وعقودهم ورواتبهم وإجازاتهم وثلاثة أسابيع من الحضور. ممكن فقط بعد حذف البيانات.',

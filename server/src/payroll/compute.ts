@@ -24,6 +24,11 @@ export interface PayInput {
   expenses: { id: string; category: keyof typeof EXPENSES; day: string; amount: number }[];
   /** Jours fériés du mois. */
   holidays: string[];
+  /**
+   * Heures supplémentaires validées, si la paie ne paie qu'elles : les dépassements relevés par les présences
+   * sont alors ignorés.
+   */
+  overtime?: { day: string; minutes: number }[];
   items: { kind: 'prime' | 'retenue'; label: string; detail?: string; amount: number; taxable: boolean; /** Versée une fois : son impôt n'est pas multiplié par douze. */ exceptional?: boolean }[];
 }
 
@@ -82,6 +87,25 @@ export function progressiveTax(annual: number, brackets: Settings['tax']['bracke
   return tax;
 }
 
+export type DayKind = 'semaine' | 'weekend' | 'ferie';
+
+/** Nature d'un jour : un férié tombant le week-end reste un jour de week-end. */
+export function dayKind(day: string, holidays: Set<string>): DayKind {
+  const weekend = new Date(`${day}T00:00:00Z`).getUTCDay() % 6 === 0;
+  return weekend ? 'weekend' : holidays.has(day) ? 'ferie' : 'semaine';
+}
+
+/** Minutes payées en plus pour une journée pointée : tout le week-end et le férié, en semaine le dépassement à partir du seuil. */
+export function extraMinutes(
+  entry: { checkIn: string | null; checkOut: string | null; worked?: number | null }, kind: DayKind, settings: Settings,
+): number {
+  if (!entry.checkIn || !entry.checkOut) return 0;
+  const worked = Math.max(0, entry.worked ?? withoutBreak(spanOf(entry.checkIn, entry.checkOut), settings.dailyHours * 60, settings.breakMinutes));
+  if (kind !== 'semaine') return worked;
+  const extra = worked - settings.dailyHours * 60;
+  return extra > 0 && extra >= settings.overtimeMinMinutes ? extra : 0;
+}
+
 export function computePayslip(input: PayInput, settings: Settings): Payslip {
   const { baseSalary: base } = input;
   const dayRate = base / settings.monthlyDays;
@@ -100,6 +124,14 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
   let weekend = 0;
   let holiday = 0;
 
+  const add = (kind: DayKind, minutes: number) => {
+    if (kind === 'weekend') weekend += minutes;
+    else if (kind === 'ferie') holiday += minutes;
+    else overtime += minutes;
+  };
+  const approved = new Map<string, number>();
+  for (const o of input.overtime ?? []) approved.set(o.day, (approved.get(o.day) ?? 0) + o.minutes);
+
   for (const { day, weekend: isWeekend } of monthDays(input.month)) {
     const departed = input.departureDate !== null && day > input.departureDate;
     if (day < input.hireDate || departed) {
@@ -112,22 +144,16 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     }
     // Un férié tombant le week-end reste un jour de week-end.
     const isHoliday = !isWeekend && holidays.has(day);
+    const kind: DayKind = isWeekend ? 'weekend' : isHoliday ? 'ferie' : 'semaine';
     if (!isWeekend && !isHoliday) workingDays++;
     const entry = entries.get(day);
     const leave = input.leaves.find((l) => l.startDate <= day && day <= l.endDate);
     if (entry && entry.status !== 'absent') {
       counts.workedDays++;
       if (entry.status === 'retard' && !isHoliday) counts.lateDays++;
-      if (entry.checkIn && entry.checkOut) {
-        const worked = entry.worked ?? withoutBreak(spanOf(entry.checkIn, entry.checkOut), settings.dailyHours * 60, settings.breakMinutes);
-        if (isWeekend) weekend += Math.max(0, worked);
-        else if (isHoliday) holiday += Math.max(0, worked);
-        else {
-          const extra = worked - settings.dailyHours * 60;
-          if (extra > 0 && extra >= settings.overtimeMinMinutes) overtime += extra;
-        }
-      }
+      if (!input.overtime) add(kind, extraMinutes(entry, kind, settings));
     }
+    add(kind, approved.get(day) ?? 0);
     if (isWeekend) continue;
     // Chômé et payé : ni absence, ni congé décompté, ni saisie attendue.
     if (isHoliday) {

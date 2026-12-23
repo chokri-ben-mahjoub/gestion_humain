@@ -37,7 +37,7 @@ export async function applyRights(client: pg.PoolClient, id: string, next: { rol
 const RESET_TABLES = [
   'leave_requests', 'attendance', 'documents', 'payroll_items', 'payslips', 'contracts', 'loan_repayments', 'loans',
   'admin_requests', 'notifications', 'expenses', 'objectives', 'reviews', 'settlements', 'shift_assignments',
-  'punches', 'clock_users', 'action_log',
+  'punches', 'clock_users', 'overtime_requests', 'action_log',
 ];
 
 const demoSchema = z.object({ password: z.string().min(1, 'Mot de passe requis.').max(200) });
