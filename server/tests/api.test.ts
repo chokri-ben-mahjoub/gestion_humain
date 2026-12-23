@@ -10,6 +10,7 @@ import { createPool } from '../src/db/pool.js';
 import { workingDays } from '../src/days.js';
 import { computePayslip, progressiveTax, type PayInput } from '../src/payroll/compute.js';
 import { DEFAULT_SETTINGS } from '../src/payroll/settings.js';
+import { paragraphs } from '../src/requests/pdf.js';
 
 const url = new URL(config.databaseUrl());
 url.pathname = '/rh_test';
@@ -509,6 +510,69 @@ describe('contrats et départs', () => {
     expect(pdf.status).toBe(200);
     expect((await as('admin').put(url, { date: '' })).status).toBe(204);
     expect((await as('admin').get(`/api/contracts/employee/${ids.temp}`)).body.departure).toBe(null);
+  });
+});
+
+describe('demandes administratives', () => {
+  const day = (offset: number) => new Date(Date.parse(now().day) + offset * 86_400_000).toISOString().slice(0, 10);
+  const ask = async (who: string, body: object) => (await as(who).post('/api/requests', body)).body.id as string;
+  const decide = (who: string, id: string, decision = 'approuve') => as(who).post(`/api/requests/${id}/decision`, { decision });
+  const stored = async (id: string) => (await pool.query('SELECT document FROM admin_requests WHERE id = $1', [id])).rows[0].document;
+
+  it('réserve le traitement aux RH et exige le nom de l’entreprise', async () => {
+    await create('demandeur', { managerId: ids.chef, salary: 1500, hireDate: day(-30) });
+    expect((await as('demandeur').post('/api/requests', { type: 'autre' })).status).toBe(400);
+    expect((await as('demandeur').post('/api/requests', { type: 'autre', note: 'x', employeeId: ids.membre })).status).toBe(403);
+    const id = await ask('demandeur', { type: 'attestation_travail', note: 'Visa' });
+    expect((await as('demandeur').post('/api/requests', { type: 'attestation_travail' })).status).toBe(409);
+    for (const who of ['chef', 'demandeur']) {
+      expect((await decide(who, id)).status).toBe(403);
+      expect((await as(who).get('/api/requests?scope=toutes')).status).toBe(403);
+    }
+    expect((await as('chef').get('/api/requests')).body).toEqual([]);
+    expect((await as('chef').post(`/api/requests/${id}/cancel`)).status).toBe(409);
+    expect((await decide('admin', id)).body.message).toContain('nom de l’entreprise');
+    const settings = (await as('admin').get('/api/payroll/settings')).body;
+    settings.company.name = 'Société Test';
+    await as('admin').put('/api/payroll/settings', settings);
+    expect((await as('demandeur').get(`/api/requests/${id}/pdf`)).status).toBe(404);
+    expect((await decide('admin', id)).status).toBe(204);
+    expect((await decide('admin', id)).status).toBe(409);
+  });
+  it('fige le document et le réserve à la personne et aux RH', async () => {
+    const [{ id, reference }] = (await as('demandeur').get('/api/requests')).body;
+    expect(reference).toMatch(/^RH-\d{4}-\d{4}$/);
+    await as('admin').put(`/api/employees/${ids.demandeur}`,
+      person('demandeur@test.fr', { managerId: ids.chef, salary: 1500, hireDate: day(-30), jobTitle: 'Autre poste' }));
+    expect(await stored(id)).toMatchObject({ company: { name: 'Société Test' }, employee: { jobTitle: 'Poste' }, contract: { type: 'cdi' } });
+    expect(await stored(id)).not.toHaveProperty('salary');
+    const pdf = await as('demandeur').get(`/api/requests/${id}/pdf`);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await as('chef').get(`/api/requests/${id}/pdf`)).status).toBe(404);
+    expect((await as('demandeur').post(`/api/requests/${id}/cancel`)).status).toBe(409);
+    expect((await as('admin').post(`/api/requests/${id}/cancel`)).status).toBe(204);
+    expect((await as('demandeur').get(`/api/requests/${id}/pdf`)).status).toBe(404);
+  });
+  it('joint les dernières fiches validées à l’attestation de salaire', async () => {
+    const id = await ask('membre', { type: 'attestation_salaire' });
+    expect((await decide('admin', id)).status).toBe(204);
+    const { salary } = await stored(id);
+    expect(salary).toMatchObject({ gross: 1850.5, payslips: [{ month: '2026-06' }] });
+  });
+  it('délivre le certificat de travail seulement après le départ', async () => {
+    const id = await ask('demandeur', { type: 'certificat_travail' });
+    const leave = (date: string) => as('admin').put(`/api/contracts/employee/${ids.demandeur}/departure`, { date, reason: 'demission' });
+    expect((await decide('admin', id)).status).toBe(400);
+    await leave(day(3));
+    expect((await decide('admin', id)).status).toBe(400);
+    await leave(day(-1));
+    expect((await decide('admin', id)).status).toBe(204);
+    const text = paragraphs(await stored(id))[0];
+    expect(text).toContain(`du ${day(-30).split('-').reverse().join('/')} au ${day(-1).split('-').reverse().join('/')}`);
+    const other = await ask('demandeur', { type: 'attestation_travail' });
+    expect((await decide('admin', other)).body.message).toContain('certificat de travail');
+    expect((await decide('admin', other, 'refuse')).status).toBe(204);
   });
 });
 

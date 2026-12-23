@@ -10,6 +10,7 @@ import Accueil from './pages/Accueil';
 import Compte, { PasswordForm } from './pages/Compte';
 import Conges from './pages/Conges';
 import Connexion from './pages/Connexion';
+import Demandes from './pages/Demandes';
 import Employes from './pages/Employes';
 import Paie from './pages/Paie';
 import Planning from './pages/Planning';
@@ -29,6 +30,7 @@ const pages: { path: string; label: (role: Role) => string; icon: IconName; role
   { path: '/planning', label: () => t('Planning'), icon: 'calendar', roles: leads, element: <Planning /> },
   { path: '/presences', label: () => t('Présences'), icon: 'clock', roles: everyone, element: <Presences /> },
   { path: '/paie', label: () => t('Paie'), icon: 'money', roles: everyone, element: <Paie /> },
+  { path: '/demandes', label: () => t('Demandes'), icon: 'document', roles: everyone, element: <Demandes /> },
 ];
 
 function Home() {
@@ -104,10 +106,10 @@ function Shell({ user }: { user: User }) {
         </Routes>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-1 border-t border-line bg-surface px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-0.5 border-t border-line bg-surface px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         {allowed.map((p) => (
           <NavLink key={p.path} to={p.path} end={p.path === '/'}
-            className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold ${isActive ? 'bg-forest text-lime' : 'text-muted'}`}>
+            className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-bold ${isActive ? 'bg-forest text-lime' : 'text-muted'}`}>
             <Icon name={p.icon} /><span className="max-w-full truncate">{p.label(user.role)}</span>
           </NavLink>
         ))}

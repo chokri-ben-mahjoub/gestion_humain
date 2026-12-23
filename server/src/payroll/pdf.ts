@@ -14,15 +14,15 @@ export interface Sheet {
 }
 
 // Les polices standard du PDF n'ont pas les espaces fines utilisées par le format français.
-const plain = (text: string) => text.replace(/[  ]/g, ' ').replace(/−/g, '-');
-const money = (value: number) => plain(new Intl.NumberFormat('fr-FR', {
+export const plain = (text: string) => text.replace(/[  ]/g, ' ').replace(/−/g, '-');
+export const money = (value: number) => plain(new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 3, maximumFractionDigits: 3,
 }).format(value));
-const date = (day: string) => day.split('-').reverse().join('/');
+export const date = (day: string) => day.split('-').reverse().join('/');
 
-const INK = '#14281d';
-const MUTED = '#5f6b63';
-const LINE = '#d7ddd8';
+export const INK = '#14281d';
+export const MUTED = '#5f6b63';
+export const LINE = '#d7ddd8';
 
 export function renderPayslip({ company, employee, payslip }: Sheet, draft: boolean): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fiche de paie ${payslip.month}` } });
