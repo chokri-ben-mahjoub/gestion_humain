@@ -123,7 +123,9 @@ export function renderPayslip({ company, employee, payslip }: Sheet, draft: bool
   doc.font('Helvetica').fontSize(9).fillColor(MUTED);
   text(`Jours travaillés : ${c.workedDays} · Absences : ${c.absentDays} · Sans solde : ${c.unpaidDays}`
     + ` · Retards : ${c.lateDays} · Heures supplémentaires : ${figure(c.overtimeHours)}`
-    + ` · Heures de week-end : ${figure(c.weekendHours)}`, left, doc.y, { width });
+    + ` · Heures de week-end : ${figure(c.weekendHours)}`
+    // Absents des fiches validées avant la gestion des jours fériés.
+    + (c.holidayDays ? ` · Jours fériés : ${c.holidayDays}` : ''), left, doc.y, { width });
 
   doc.end();
   return done;

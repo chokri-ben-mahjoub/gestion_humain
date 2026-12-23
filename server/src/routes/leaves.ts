@@ -101,11 +101,16 @@ export function leavesRouter(pool: pg.Pool): Router {
     if (data.startDate.slice(0, 4) !== data.endDate.slice(0, 4)) {
       throw new HttpError(400, 'Faites une demande par année civile.');
     }
-    const days = workingDays(data.startDate, data.endDate);
-    if (!days) throw new HttpError(400, 'La période ne contient aucun jour ouvré.');
-    const id = await transaction(pool, async (client) => {
+    const created = await transaction(pool, async (client) => {
       // Verrou sur la fiche : deux demandes simultanées ne dépassent pas le solde.
       await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [req.account!.id]);
+      // Le calendrier ne change pas entre le décompte et l'enregistrement de la demande.
+      await client.query('LOCK TABLE holidays IN SHARE MODE');
+      const holidays = await client.query<{ day: string }>(
+        'SELECT day FROM holidays WHERE day BETWEEN $1 AND $2', [data.startDate, data.endDate],
+      );
+      const days = workingDays(data.startDate, data.endDate, new Set(holidays.rows.map((h) => h.day)));
+      if (!days) throw new HttpError(400, 'La période ne contient aucun jour ouvré.');
       if (data.type === 'conge_paye') {
         const balance = await balanceOf(client, req.account!.id, Number(data.startDate.slice(0, 4)));
         if (days > balance.remaining) {
@@ -117,9 +122,9 @@ export function leavesRouter(pool: pg.Pool): Router {
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
         [req.account!.id, data.type, data.startDate, data.endDate, days, data.reason],
       );
-      return rows[0].id as string;
+      return { id: rows[0].id as string, days };
     });
-    res.status(201).json({ id, days });
+    res.status(201).json(created);
   });
 
   router.post('/:id/decision', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {

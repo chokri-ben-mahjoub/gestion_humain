@@ -11,6 +11,8 @@ export interface PayInput {
   attendance: { day: string; status: string; checkIn: string | null; checkOut: string | null }[];
   /** Congés approuvés qui touchent le mois. */
   leaves: { type: string; startDate: string; endDate: string }[];
+  /** Jours fériés du mois. */
+  holidays: string[];
   items: { kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean }[];
 }
 
@@ -33,6 +35,8 @@ export interface Payslip {
   counts: {
     workedDays: number; absentDays: number; unpaidDays: number; lateDays: number;
     overtimeHours: number; weekendHours: number; missingDays: number;
+    /** Fériés tombant un jour de semaine, et heures travaillées ces jours-là. */
+    holidayDays: number; holidayHours: number;
   };
 }
 
@@ -69,32 +73,41 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
   const { baseSalary: base } = input;
   const dayRate = base / settings.monthlyDays;
   const hourRate = base / settings.monthlyHours;
+  const holidays = new Set(input.holidays);
   const entries = new Map(input.attendance.map((a) => [a.day, a]));
 
   const counts = {
     workedDays: 0, absentDays: 0, unpaidDays: 0, lateDays: 0, overtimeHours: 0, weekendHours: 0, missingDays: 0,
+    holidayDays: 0, holidayHours: 0,
   };
   let beforeHire = 0;
   let workingDays = 0;
   let overtime = 0;
   let weekend = 0;
+  let holiday = 0;
 
   for (const { day, weekend: isWeekend } of monthDays(input.month)) {
-    if (!isWeekend) workingDays++;
     if (day < input.hireDate) {
-      if (!isWeekend) beforeHire++;
+      if (!isWeekend) {
+        workingDays++;
+        beforeHire++;
+      }
       continue;
     }
+    // Un férié tombant le week-end reste un jour de week-end.
+    const isHoliday = !isWeekend && holidays.has(day);
+    if (!isWeekend && !isHoliday) workingDays++;
     const entry = entries.get(day);
     const leave = input.leaves.find((l) => l.startDate <= day && day <= l.endDate);
     if (entry && entry.status !== 'absent') {
       counts.workedDays++;
-      if (entry.status === 'retard') counts.lateDays++;
+      if (entry.status === 'retard' && !isHoliday) counts.lateDays++;
       if (entry.checkIn && entry.checkOut) {
         const span = minutes(entry.checkOut) - minutes(entry.checkIn);
         // La pause n'est retirée que d'une journée assez longue pour en comporter une.
         const worked = span - (span > (settings.dailyHours * 60) / 2 ? settings.breakMinutes : 0);
         if (isWeekend) weekend += Math.max(0, worked);
+        else if (isHoliday) holiday += Math.max(0, worked);
         else {
           const extra = worked - settings.dailyHours * 60;
           if (extra > 0 && extra >= settings.overtimeMinMinutes) overtime += extra;
@@ -102,6 +115,11 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
       }
     }
     if (isWeekend) continue;
+    // Chômé et payé : ni absence, ni congé décompté, ni saisie attendue.
+    if (isHoliday) {
+      counts.holidayDays++;
+      continue;
+    }
     // Un congé approuvé prime sur la présence « absent » : seul le congé sans solde est retenu.
     if (leave) {
       if (leave.type === 'sans_solde' && (!entry || entry.status === 'absent')) counts.unpaidDays++;
@@ -111,6 +129,7 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
 
   counts.overtimeHours = round(overtime / 60);
   counts.weekendHours = round(weekend / 60);
+  counts.holidayHours = round(holiday / 60);
 
   // Un mois entièrement non travaillé retire tout le salaire, quel que soit son nombre de jours ouvrés ;
   // un mois partiel ne retire jamais davantage.
@@ -133,6 +152,7 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
   };
   extraHours('Heures supplémentaires', counts.overtimeHours, settings.overtimeRate);
   extraHours('Heures de week-end', counts.weekendHours, settings.weekendRate);
+  extraHours('Heures de jour férié', counts.holidayHours, settings.holidayRate);
   const primes = input.items.filter((i) => i.kind === 'prime');
   earnings.push(...primes.filter((p) => p.taxable).map((p) => ({ label: p.label, amount: round(p.amount) })));
   const gross = Math.max(0, total(earnings));

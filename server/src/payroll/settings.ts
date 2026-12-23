@@ -18,6 +18,8 @@ export const settingsSchema = z.object({
   /** Coefficients : 1,75 = heure majorée de 75 %. */
   overtimeRate: z.coerce.number().min(0).max(5),
   weekendRate: z.coerce.number().min(0).max(5),
+  /** S'ajoute au salaire du mois, qui paie déjà le jour férié : 1 = journée payée double. */
+  holidayRate: z.coerce.number().min(0).max(5).default(1),
   lateDeduction: amount,
   contributions: z.array(z.object({
     label: text.min(1, 'Nom de cotisation requis.'), employeeRate: rate, employerRate: rate,
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   overtimeMinMinutes: 15,
   overtimeRate: 1.75,
   weekendRate: 2,
+  holidayRate: 1,
   lateDeduction: 0,
   contributions: [{ label: 'CNSS', employeeRate: 9.68, employerRate: 17.07 }],
   tax: {
@@ -69,5 +72,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export async function loadSettings(db: pg.Pool | pg.PoolClient): Promise<Settings> {
   const { rows } = await db.query<{ data: Settings }>('SELECT data FROM payroll_settings');
-  return rows[0]?.data ?? DEFAULT_SETTINGS;
+  // Des paramètres enregistrés avant l'ajout d'un réglage prennent sa valeur de départ.
+  return { ...DEFAULT_SETTINGS, ...rows[0]?.data };
 }

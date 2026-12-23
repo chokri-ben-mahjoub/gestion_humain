@@ -30,11 +30,12 @@ export function dashboardRouter(pool: pg.Pool): Router {
           WHERE ${scope} AND e.is_active GROUP BY 1 ORDER BY 2 DESC, 1`,
         [account.id],
       ),
-      // Les dix derniers jours ouvrés.
+      // Les dix derniers jours ouvrés, hors jours fériés.
       pool.query(
         `WITH days AS (
-           SELECT d::date AS day FROM generate_series($2::date - 20, $2::date, interval '1 day') d
-            WHERE extract(isodow FROM d) < 6 ORDER BY 1 DESC LIMIT 10)
+           SELECT d::date AS day FROM generate_series($2::date - 30, $2::date, interval '1 day') d
+            WHERE extract(isodow FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM holidays h WHERE h.day = d::date)
+            ORDER BY 1 DESC LIMIT 10)
          SELECT days.day,
                 count(a.employee_id) FILTER (WHERE a.status <> 'absent')::int AS present,
                 count(a.employee_id) FILTER (WHERE a.status = 'absent')::int AS absent
