@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { api, type Dashboard } from '../api';
+import { api, type Dashboard, type Deadline } from '../api';
 import { useAuth } from '../auth';
 import Icon, { type IconName } from '../components/Icon';
-import { Avatar, Empty, Loaded, PageTitle } from '../components/ui';
+import { Avatar, Badge, Empty, Loaded, PageTitle } from '../components/ui';
 import PointageCard from '../components/PointageCard';
-import { leaveTypes, period, shortDate, weekDate } from '../format';
+import { fullDate, leaveTypes, period, shortDate, weekDate } from '../format';
 import { t } from '../i18n';
 
 function Figure({ label, value, detail, icon, to, accent }: {
@@ -57,6 +57,33 @@ function Trend({ data }: { data: Dashboard['trend'] }) {
   );
 }
 
+function Deadlines({ list, today }: { list: Deadline[]; today: string }) {
+  const labels = {
+    depart: t('Départ de l’entreprise'), fin: t('Fin de contrat'), essai: t('Fin de période d’essai'), fin_manquante: t('Date de fin à saisir'),
+  };
+  return (
+    <section className="card lg:col-span-3">
+      <h2 className="text-lg font-extrabold">{t('Échéances à suivre')}</h2>
+      <p className="mb-4 text-sm text-muted">{t('Contrats, essais et départs des 30 prochains jours ou dépassés')}</p>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {list.map((d) => {
+          const late = d.day !== null && d.day < today;
+          return (
+            <li key={`${d.employeeId}${d.kind}`} className="flex items-center gap-3 rounded-2xl bg-soft p-3">
+              <Avatar name={d.employee} id={d.employeeId} />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block truncate font-bold">{d.employee}</span>
+                <span className="block text-muted">{labels[d.kind]}{d.day && ` · ${fullDate(d.day)}`}</span>
+              </span>
+              {late && <Badge tone="bad">{d.kind === 'depart' ? t('Compte à désactiver') : t('Dépassé')}</Badge>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function TableauDeBord() {
   const { user } = useAuth();
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/dashboard') });
@@ -74,6 +101,7 @@ export default function TableauDeBord() {
               <Figure label={t('Congés en attente')} value={d.pendingLeaves} detail={t('à valider')} icon="leave" to="/conges" />
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
+              {!!d.deadlines?.length && <Deadlines list={d.deadlines} today={d.today} />}
               <Trend data={d.trend} />
               <PointageCard />
               <section className="card">

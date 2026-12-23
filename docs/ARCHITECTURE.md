@@ -11,6 +11,7 @@ React (Vite, Tailwind) ──HTTPS/JSON──▶ API Express ──SQL──▶ 
 erDiagram
   departments ||--o{ employees : "regroupe"
   employees |o--o{ employees : "responsable de"
+  employees ||--o{ contracts : "contrats"
   employees ||--o{ leave_requests : "demande"
   employees ||--o{ attendance : "pointe"
   employees ||--o{ refresh_tokens : "session"
@@ -21,7 +22,8 @@ erDiagram
 | Table | Contenu principal |
 |---|---|
 | `departments` | nom du service |
-| `employees` | matricule, identité, poste, service, responsable, rôle, contrat, solde annuel, salaire, photo, informations personnelles, mot de passe haché |
+| `employees` | matricule, identité, poste, service, responsable, rôle, départ, solde annuel, salaire, photo, informations personnelles, mot de passe haché |
+| `contracts` | historique des contrats : type, début, fin, fin d’essai |
 | `documents` | fichiers joints à une fiche (RH et la personne seulement) |
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note |
@@ -39,6 +41,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 |---|:-:|:-:|:-:|
 | Tableau de bord | toute l'entreprise | son équipe | son solde et son pointage |
 | Employés | ajouter, modifier, rechercher | consulter son équipe | — |
+| Contrats et départ | ajouter, modifier (fiche employé) | échéances de son équipe | consulter les siens |
 | Congés | tout voir et valider | valider son équipe | demander, annuler |
 | Jours fériés (onglet de Congés) | ajouter, retirer | consulter | consulter |
 | Planning des absences | tous | son équipe | — |
@@ -53,15 +56,18 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
+- Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
+- Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Aucun e-mail n'est nécessaire.
 
 ## Paie
 
-- Brut = salaire de base − (jours avant embauche, absences, congé sans solde) + heures supplémentaires et de week-end + primes imposables.
+- Brut = salaire de base − (jours avant embauche ou après départ, absences, congé sans solde) + heures supplémentaires et de week-end + primes imposables.
 - Net = brut − cotisations − IRPP − contribution de solidarité + primes non imposables − retenues.
 - Heures supplémentaires : temps au-delà de la journée normale, pause déduite, d'après l'arrivée et le départ. Le week-end, tout le temps travaillé.
 - Un congé approuvé autre que « sans solde » est payé. Un jour ouvré sans saisie est payé et signalé.
 - Un jour férié de semaine est payé sans saisie. Les heures travaillées ce jour-là s'ajoutent au salaire, avec leur coefficient (1 par défaut : journée payée double). Un férié tombant le week-end suit la règle du week-end.
+- Le solde de tout compte (congés non pris, indemnités) n'est pas calculé : l'ajouter en primes.
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.
 - Les valeurs de départ (Tunisie, 2026) sont à vérifier avant tout usage réel, puis à chaque loi de finances.

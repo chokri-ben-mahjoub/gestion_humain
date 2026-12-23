@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api, type Department, type Employee } from '../api';
 import { useAuth } from '../auth';
-import { contracts, roles, today } from '../format';
+import { roles, today } from '../format';
+import Contracts, { ContractFields } from './Contracts';
 import Documents from './Documents';
 import PhotoPicker from './PhotoPicker';
 import ProfileFields from './ProfileFields';
@@ -109,11 +110,7 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
               {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">{t('Contrat')}</span>
-            <select className="input" name="contract" defaultValue={employee?.contract ?? 'cdi'}>
-              {Object.entries(contracts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
+          {!employee && <ContractFields names={{ type: 'contract', endDate: 'contractEnd', trialEnd: 'trialEnd' }} />}
           <label className="block"><span className="label">{t('Jours de congé par an')}</span>
             <input className="input" name="annualLeaveDays" type="number" min={0} max={60} required defaultValue={employee?.annualLeaveDays ?? 24} />
           </label>
@@ -144,6 +141,12 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
           </button>
         )}
       </form>
+      {employee && (
+        <section className="mt-6 border-t border-line pt-4">
+          <h3 className="mb-3 text-lg font-extrabold">{t('Contrats et départ')}</h3>
+          <Contracts employeeId={employee.id} editable />
+        </section>
+      )}
       {employee && (
         <section className="mt-6 border-t border-line pt-4">
           <h3 className="mb-3 text-lg font-extrabold">{t('Documents joints')}</h3>

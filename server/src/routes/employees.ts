@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { requireAuth, visible, type Account } from '../auth.js';
 import { HttpError } from '../errors.js';
 import { transaction } from '../db/pool.js';
-import { email, isoDate, optionalId, optionalText, personName, uuid } from '../validation.js';
+import { checkContract } from './contracts.js';
+import { contractType, email, isoDate, optionalDate, optionalId, optionalText, personName, uuid } from '../validation.js';
 
 const schema = z.object({
   firstName: personName,
@@ -17,11 +18,14 @@ const schema = z.object({
   departmentId: optionalId,
   managerId: optionalId,
   role: z.enum(['admin_rh', 'manager', 'employe'], 'Rôle invalide.'),
-  contract: z.enum(['cdi', 'cdd', 'stage', 'freelance'], 'Contrat invalide.'),
+  // Premier contrat, à la création seulement ; la suite passe par /api/contracts.
+  contract: contractType.default('cdi'),
+  contractEnd: optionalDate,
+  trialEnd: optionalDate,
   hireDate: isoDate,
   annualLeaveDays: z.coerce.number().int().min(0).max(60, 'Solde annuel : 60 jours au maximum.'),
   isActive: z.boolean().default(true),
-  birthDate: z.union([isoDate, z.literal('')]).nullish().transform((v) => v || null),
+  birthDate: optionalDate,
   address: optionalText,
   nationalId: optionalText,
   socialSecurity: optionalText,
@@ -54,13 +58,18 @@ const PRIVATE = ['birthDate', 'address', 'nationalId', 'socialSecurity', 'marita
 const FIELDS = `e.id, e.matricule, e.first_name AS "firstName", e.last_name AS "lastName", e.email, e.phone,
   e.job_title AS "jobTitle", e.department_id AS "departmentId", d.name AS department,
   e.manager_id AS "managerId", m.first_name || ' ' || m.last_name AS manager,
-  e.role, e.contract, e.hire_date AS "hireDate", e.annual_leave_days AS "annualLeaveDays", e.is_active AS "isActive",
+  e.role, coalesce(c.type, e.contract) AS contract, c.end_date AS "contractEnd",
+  e.departure_date AS "departureDate", e.hire_date AS "hireDate", e.annual_leave_days AS "annualLeaveDays", e.is_active AS "isActive",
   e.birth_date AS "birthDate", e.address, e.national_id AS "nationalId", e.social_security AS "socialSecurity",
   e.marital_status AS "maritalStatus", e.children, e.emergency_name AS "emergencyName",
   e.emergency_phone AS "emergencyPhone", e.salary::float8 AS salary`;
 const FROM = `FROM employees e
   LEFT JOIN departments d ON d.id = e.department_id
-  LEFT JOIN employees m ON m.id = e.manager_id`;
+  LEFT JOIN employees m ON m.id = e.manager_id
+  -- Contrat en cours : le dernier commencé, sinon le premier à venir.
+  LEFT JOIN LATERAL (
+    SELECT k.type, k.end_date FROM contracts k WHERE k.employee_id = e.id
+     ORDER BY k.start_date <= current_date DESC, abs(k.start_date - current_date) LIMIT 1) c ON true`;
 
 function redact(account: Account, row: Record<string, unknown>) {
   if (account.role === 'admin_rh' || row.id === account.id) return row;
@@ -149,7 +158,7 @@ export function employeesRouter(pool: pg.Pool): Router {
 
   const values = (d: z.infer<typeof schema>) => [
     d.firstName, d.lastName, d.email.toLowerCase(), d.phone, d.jobTitle, d.departmentId, d.managerId,
-    d.role, d.contract, d.hireDate, d.annualLeaveDays, d.isActive, d.birthDate, d.address, d.nationalId,
+    d.role, d.hireDate, d.annualLeaveDays, d.isActive, d.birthDate, d.address, d.nationalId,
     d.socialSecurity, d.maritalStatus, d.children, d.emergencyName, d.emergencyPhone, d.salary,
   ];
 
@@ -178,18 +187,23 @@ export function employeesRouter(pool: pg.Pool): Router {
 
   router.post('/', requireAuth(pool, 'admin_rh'), async (req, res) => {
     const data = schema.parse(req.body);
+    checkContract({ type: data.contract, startDate: data.hireDate, endDate: data.contractEnd, trialEnd: data.trialEnd });
     const password = temporaryPassword();
     const hash = await bcrypt.hash(password, 12);
     const id = await transaction(pool, async (client) => {
       await checkManager(client, data.managerId);
       const { rows } = await client.query(
         `INSERT INTO employees (first_name, last_name, email, phone, job_title, department_id, manager_id,
-                                role, contract, hire_date, annual_leave_days, is_active, birth_date, address,
+                                role, hire_date, annual_leave_days, is_active, birth_date, address,
                                 national_id, social_security, marital_status, children, emergency_name,
-                                emergency_phone, salary, password_hash)
+                                emergency_phone, salary, contract, password_hash)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
          RETURNING id`,
-        [...values(data), hash],
+        [...values(data), data.contract, hash],
+      );
+      await client.query(
+        'INSERT INTO contracts (employee_id, type, start_date, end_date, trial_end) VALUES ($1, $2, $3, $4, $5)',
+        [rows[0].id, data.contract, data.hireDate, data.contractEnd, data.trialEnd],
       );
       return rows[0].id as string;
     }).catch((error) => { throw duplicate(error); });
@@ -205,12 +219,18 @@ export function employeesRouter(pool: pg.Pool): Router {
     }
     await transaction(pool, async (client) => {
       await checkManager(client, data.managerId, id);
+      // Corriger la date d'embauche déplace aussi le début du premier contrat.
+      await client.query(
+        `UPDATE contracts c SET start_date = $2 FROM employees e
+          WHERE e.id = $1 AND c.employee_id = e.id AND c.start_date = e.hire_date AND e.hire_date <> $2`,
+        [id, data.hireDate],
+      );
       const { rowCount } = await client.query(
         `UPDATE employees SET first_name = $1, last_name = $2, email = $3, phone = $4, job_title = $5,
-                department_id = $6, manager_id = $7, role = $8, contract = $9, hire_date = $10,
-                annual_leave_days = $11, is_active = $12, birth_date = $13, address = $14, national_id = $15,
-                social_security = $16, marital_status = $17, children = $18, emergency_name = $19,
-                emergency_phone = $20, salary = $21 WHERE id = $22`,
+                department_id = $6, manager_id = $7, role = $8, hire_date = $9,
+                annual_leave_days = $10, is_active = $11, birth_date = $12, address = $13, national_id = $14,
+                social_security = $15, marital_status = $16, children = $17, emergency_name = $18,
+                emergency_phone = $19, salary = $20 WHERE id = $21`,
         [...values(data), id],
       );
       if (!rowCount) throw new HttpError(404, 'Employé introuvable.');

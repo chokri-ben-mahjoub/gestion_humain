@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { attendanceRouter } from './routes/attendance.js';
 import { authRouter } from './routes/auth.js';
+import { contractsRouter } from './routes/contracts.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { departmentsRouter } from './routes/departments.js';
 import { documentsRouter } from './routes/documents.js';
@@ -38,6 +39,7 @@ export function createApp(pool: pg.Pool) {
 
   app.use('/api/auth', authRouter(pool));
   app.use('/api/employees', employeesRouter(pool));
+  app.use('/api/contracts', contractsRouter(pool));
   app.use('/api/departments', departmentsRouter(pool));
   app.use('/api/documents', documentsRouter(pool));
   app.use('/api/holidays', holidaysRouter(pool));
@@ -55,6 +57,8 @@ export function createApp(pool: pg.Pool) {
       res.status(400).json({ message: error.issues[0]?.message ?? 'Données invalides.' });
     } else if (error instanceof HttpError) {
       res.status(error.status).json({ message: error.message, code: error.code });
+    } else if (error?.constraint === 'contracts_no_overlap') {
+      res.status(409).json({ message: 'Un autre contrat couvre déjà ces dates.' });
     } else if (error?.code === '23P01') {
       res.status(409).json({ message: 'Une demande existe déjà sur ces dates.' });
     } else if (error?.code === '23514') {

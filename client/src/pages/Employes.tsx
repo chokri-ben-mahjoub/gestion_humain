@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 import EmployeeForm from '../components/EmployeeForm';
 import Icon from '../components/Icon';
 import { Avatar, Badge, Empty, Loaded, PageTitle, Segmented } from '../components/ui';
-import { contracts, roles } from '../format';
+import { contracts, fullDate, roles } from '../format';
 import { t } from '../i18n';
 
 export default function Employes() {
@@ -55,7 +55,8 @@ export default function Employes() {
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Badge tone="good">{e.department ?? t('Sans service')}</Badge>
-                  <Badge>{contracts[e.contract]}</Badge>
+                  <Badge>{contracts[e.contract]}{e.contractEnd && ` ${t('→')} ${e.contractEnd.split('-').reverse().join('/')}`}</Badge>
+                  {e.departureDate && <Badge tone="warn">{t('Départ : {date}', { date: fullDate(e.departureDate) })}</Badge>}
                   {e.role !== 'employe' && <Badge tone="info">{roles[e.role]}</Badge>}
                 </div>
                 <div className="mt-3 space-y-0.5 border-t border-line pt-3 text-sm">
