@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, type PayDetail, type PayItem, type PayLine, type PayRow } from '../api';
 import { useAuth } from '../auth';
+import Cnss from '../components/Cnss';
 import ExportButton from '../components/ExportButton';
 import Expenses, { useExpenses } from '../components/Expenses';
 import Icon from '../components/Icon';
@@ -239,8 +240,8 @@ function MyPayslips() {
 
 export default function Paie() {
   const admin = useAuth().user!.role === 'admin_rh';
-  const [view, setView] = useState<'mois' | 'avances' | 'frais' | 'moi' | 'mesAvances' | 'mesFrais' | 'parametres'>(
-    useStartView(admin ? ['mois', 'avances', 'frais', 'moi', 'mesAvances', 'mesFrais'] : ['moi', 'mesAvances', 'mesFrais']));
+  const [view, setView] = useState<'mois' | 'avances' | 'frais' | 'cnss' | 'moi' | 'mesAvances' | 'mesFrais' | 'parametres'>(
+    useStartView(admin ? ['mois', 'avances', 'frais', 'cnss', 'moi', 'mesAvances', 'mesFrais'] : ['moi', 'mesAvances', 'mesFrais']));
   const pending = useLoans('toutes', admin).data?.filter((l) => l.status === 'en_attente').length;
   const pendingExpenses = useExpenses('toutes', admin).data?.filter((x) => x.status === 'en_attente').length;
   return (
@@ -249,11 +250,13 @@ export default function Paie() {
         <Segmented value={view} onChange={setView} options={admin
           ? [['mois', t('Paie du mois')], ['avances', pending ? t('Avances et prêts ({n})', { n: pending }) : t('Avances et prêts')],
             ['frais', pendingExpenses ? t('Notes de frais ({n})', { n: pendingExpenses }) : t('Notes de frais')],
-            ['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['mesFrais', t('Mes frais')], ['parametres', t('Paramètres')]]
+            ['cnss', t('Déclaration CNSS')], ['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['mesFrais', t('Mes frais')],
+            ['parametres', t('Paramètres')]]
           : [['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['mesFrais', t('Mes frais')]]} />
       </PageTitle>
       {view === 'mois' && <MonthSheet />}
       {view === 'avances' && <Loans key="toutes" admin />}
+      {view === 'cnss' && <Cnss />}
       {view === 'moi' && <MyPayslips />}
       {view === 'mesAvances' && <Loans key="miennes" admin={false} />}
       {view === 'frais' && <Expenses key="toutes" admin />}
