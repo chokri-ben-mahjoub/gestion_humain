@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { attendanceRouter } from './routes/attendance.js';
 import { authRouter } from './routes/auth.js';
+import { clockRouter } from './routes/clock.js';
 import { contractsRouter } from './routes/contracts.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { departmentsRouter } from './routes/departments.js';
@@ -16,18 +17,22 @@ import { documentsRouter } from './routes/documents.js';
 import { employeesRouter } from './routes/employees.js';
 import { expensesRouter } from './routes/expenses.js';
 import { holidaysRouter } from './routes/holidays.js';
+import { iclockRouter } from './routes/iclock.js';
 import { leavesRouter } from './routes/leaves.js';
 import { loansRouter } from './routes/loans.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { payrollRouter } from './routes/payroll.js';
 import { requestsRouter } from './routes/requests.js';
 import { reviewsRouter } from './routes/reviews.js';
+import { timeclockRouter } from './routes/timeclock.js';
 import { usersRouter } from './routes/users.js';
 
 export function createApp(pool: pg.Pool) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
   app.use(helmet());
+  // Avant la lecture du JSON : ces appareils envoient du texte.
+  app.use('/iclock', iclockRouter(pool));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use('/api', (_req, res, next) => {
@@ -49,6 +54,7 @@ export function createApp(pool: pg.Pool) {
 
   app.use('/api/auth', authRouter(pool));
   app.use('/api/employees', employeesRouter(pool));
+  app.use('/api/clock', clockRouter(pool));
   app.use('/api/contracts', contractsRouter(pool));
   app.use('/api/departments', departmentsRouter(pool));
   app.use('/api/documents', documentsRouter(pool));
@@ -62,6 +68,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/payroll', page('paie'), payrollRouter(pool));
   app.use('/api/requests', page('demandes'), requestsRouter(pool));
   app.use('/api/reviews', page('evaluations'), reviewsRouter(pool));
+  app.use('/api/timeclock', timeclockRouter(pool));
   app.use('/api/users', usersRouter(pool));
 
   app.use('/api', (_req, res) => {

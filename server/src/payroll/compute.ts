@@ -1,3 +1,4 @@
+import { spanOf, withoutBreak } from '../timeclock/compute.js';
 import type { Settings } from './settings.js';
 
 const EXPENSES = {
@@ -14,7 +15,7 @@ export interface PayInput {
   departureDate: string | null;
   married: boolean;
   children: number;
-  attendance: { day: string; status: string; checkIn: string | null; checkOut: string | null }[];
+  attendance: { day: string; status: string; checkIn: string | null; checkOut: string | null; /** Temps calculé par la pointeuse, pause déjà déduite. */ worked?: number | null }[];
   /** Congés approuvés qui touchent le mois. */
   leaves: { type: string; startDate: string; endDate: string }[];
   /** Mensualités dues ce mois-ci sur les avances et prêts. */
@@ -69,8 +70,6 @@ function monthDays(month: string): { day: string; weekend: boolean }[] {
   return days;
 }
 
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-
 /** Impôt annuel par tranches progressives. */
 export function progressiveTax(annual: number, brackets: Settings['tax']['brackets']): number {
   let tax = 0;
@@ -120,9 +119,7 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
       counts.workedDays++;
       if (entry.status === 'retard' && !isHoliday) counts.lateDays++;
       if (entry.checkIn && entry.checkOut) {
-        const span = minutes(entry.checkOut) - minutes(entry.checkIn);
-        // La pause n'est retirée que d'une journée assez longue pour en comporter une.
-        const worked = span - (span > (settings.dailyHours * 60) / 2 ? settings.breakMinutes : 0);
+        const worked = entry.worked ?? withoutBreak(spanOf(entry.checkIn, entry.checkOut), settings.dailyHours * 60, settings.breakMinutes);
         if (isWeekend) weekend += Math.max(0, worked);
         else if (isHoliday) holiday += Math.max(0, worked);
         else {

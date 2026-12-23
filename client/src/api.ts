@@ -57,7 +57,45 @@ export interface Balance { allowance: number; taken: number; pending: number; re
 export type AttendanceStatus = 'present' | 'retard' | 'teletravail' | 'absent';
 export interface Entry {
   day: string; status: AttendanceStatus | null; checkIn: string | null; checkOut: string | null; note: string | null;
+  source?: 'manuel' | 'application' | 'pointeuse';
+  /** En minutes ; vides sans calcul d'après les pointages. */
+  worked?: number | null; late?: number | null; early?: number | null; incomplete?: boolean;
 }
+/** Mois d'une personne ; durées en minutes. */
+export interface MonthSummary {
+  employeeId: string; employee: string; days: number; worked: number; lateDays: number; late: number; early: number;
+  absent: number; incomplete: number;
+}
+export interface TimeclockSettings {
+  mode: 'aucune' | 'fichier' | 'appareils'; since: string; markAbsent: boolean; pairing: 'premier_dernier' | 'paires';
+  duplicateMinutes: number; countEarly: boolean; appClock: 'tous' | 'teletravail' | 'aucun';
+}
+export type ClockModel = 'zk_reseau' | 'zk_adms' | 'zk_visage' | 'zk_ancien' | 'zk_usb' | 'zk_logiciel' | 'autre';
+export type ClockConnection = 'push' | 'agent' | 'direct' | 'api' | 'fichier';
+export interface ClockDevice {
+  id: string; name: string; model: ClockModel; connection: ClockConnection; isActive: boolean; host: string | null; port: number;
+  protocol: 'tcp' | 'udp'; hasCommKey: boolean; syncMinutes: number; serial: string | null; allowedIp: string | null;
+  lastIp: string | null; hasKey: boolean; seenSecondsAgo: number | null; lastError: string | null; lastPunchAt: string | null;
+}
+/** Une fin avant le début tombe le lendemain. Jours : 1 = lundi … 7 = dimanche. */
+export interface Shift {
+  id: string; name: string; start: string; end: string; breakMinutes: number; lateMinutes: number; days: number[]; isDefault: boolean;
+}
+export interface Timeclock {
+  settings: TimeclockSettings; shifts: Shift[]; devices: ClockDevice[]; models: Record<ClockModel, ClockConnection[]>;
+  hosted: boolean; pushHost: string | null;
+}
+export interface ClockPerson {
+  id: string; name: string; matricule: string; jobTitle: string; isActive: boolean; clockId: string | null; lastPunch: string | null;
+  shifts: { startDate: string; shiftId: string }[];
+}
+export interface UnknownPin { pin: string; name: string | null; count: number; last: string | null; suggestion: string | null }
+export interface ImportPreview {
+  headers: string[]; sample: string[][]; mapping: { pin: number; date: number; times: number[]; order: 'auto' | 'jma' | 'mja' };
+  detectedOrder: 'jma' | 'mja'; rows: number; punches: number; people: number; unknown: string[]; unknownCount: number;
+  invalid: number; invalidRows: number[]; from: string | null; to: string | null; beforeSince: number;
+}
+export interface ImportResult { received: number; added: number; rejected: number; unknown: number }
 export interface DayPerson extends Entry {
   employeeId: string; employee: string; jobTitle: string; leave: LeaveType | null; canEdit: boolean;
 }

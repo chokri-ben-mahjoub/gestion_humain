@@ -25,6 +25,10 @@ erDiagram
   employees ||--o{ reviews : "évalué par"
   employees ||--o{ objectives : "objectifs"
   closed_pages
+  employees ||--o{ punches : "pointages reçus"
+  clock_devices |o--o{ punches : "envoie"
+  employees ||--o{ shift_assignments : "horaire"
+  shifts ||--o{ shift_assignments : "attribué"
   employees ||--o| settlements : "solde de tout compte"
   employees ||--o{ action_log : "historique"
 ```
@@ -36,7 +40,11 @@ erDiagram
 | `contracts` | historique des contrats : type, début, fin, fin d’essai |
 | `documents` | fichiers joints à une fiche (RH et la personne seulement) |
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
-| `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note |
+| `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note, origine ; heures et retard calculés |
+| `punches` | pointages reçus de la pointeuse, d'un fichier ou de l'application |
+| `clock_devices`, `clock_users` | pointeuses et leur connexion ; noms enregistrés dedans, pour aider à l'association |
+| `shifts`, `shift_assignments` | horaires de travail, et horaire de chaque personne à partir d'une date |
+| `timeclock_settings` | présence d'une pointeuse et règles de calcul |
 | `refresh_tokens` | empreintes des sessions |
 | `closed_pages` | pages fermées à un rôle ; sans ligne, la page est ouverte |
 | `action_log` | historique des actions sur les comptes et les accès : auteur, personne, changement, date |
@@ -65,6 +73,8 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Jours fériés (onglet de Congés) | ajouter, retirer | consulter | consulter |
 | Planning des absences | tous | son équipe | — |
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
+| Heures du mois (onglet de Présences) | tous | son équipe | — |
+| Pointeuse (onglet de Présences) | appareils, numéros, horaires, import, règles | — | — |
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
 | Notes de frais (onglet de Paie) | valider, suivre | les siennes | les siennes |
@@ -87,6 +97,30 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
+
+## Pointeuse
+
+Tout se règle dans Présences, onglet « Pointeuse ». Sans pointeuse (réglage de départ), rien ne change : pointage dans l'application et saisie à la main.
+
+| Connexion | Quand la choisir | Route |
+|---|---|---|
+| Envoi par la pointeuse (ADMS / Cloud Server) | l'appareil a ce menu, Internet et HTTPS | `/iclock/*` sur l'adresse de l'API (pas celle de Vercel) |
+| Programme sur un PC du bureau | l'API est sur Internet et l'appareil n'a qu'une adresse locale | `/api/clock`, avec une clé |
+| Lecture directe | l'API tourne sur le même réseau, ou par VPN | port 4370, TCP ou UDP |
+| Autre logiciel (API) | un logiciel sait envoyer du JSON | `/api/clock`, avec une clé |
+| Fichier Excel, CSV, `attlog.dat` | appareil sans réseau, autre marque | `/api/timeclock/import` |
+
+- L'API sur Render ne peut pas joindre une adresse du réseau local : l'interface refuse alors la lecture directe et propose le programme.
+- L'application lit seulement : elle n'efface rien dans l'appareil et n'enregistre ni empreinte, ni visage, ni code. La même lecture (`server/src/timeclock/zk.ts`) sert au serveur et au programme du PC.
+- Le protocole ADMS n'a pas de mot de passe : seuls les numéros de série enregistrés sont acceptés, et on peut les limiter à une adresse Internet.
+- Un pointage (numéro, date et heure) n'est enregistré qu'une fois, d'où qu'il vienne. Un numéro sans employé est gardé et compte dès l'association. Le matricule est aussi reconnu.
+- Changer le numéro d'une personne ne lui retire pas ses anciens pointages, sauf si on indique que l'ancien numéro était une erreur.
+- Calcul (`server/src/timeclock/compute.ts`) : un pointage appartient à la journée de service dont il est le plus proche. De nuit, la sortie du matin compte pour la veille au soir.
+- Retard : au-delà de la tolérance de l'horaire, compté depuis l'heure de début. Rien un jour de repos, férié ou de congé.
+- Absence : jour travaillé terminé, sans pointage ni congé. Elle est retenue sur la paie. Aucune n'est marquée si personne n'a pointé ce jour-là, ni avant le premier pointage de la personne. Avec plusieurs sites, une seule pointeuse en panne n'est pas détectée : vérifier la feuille du jour.
+- Une saisie à la main et un télétravail ne sont jamais remplacés ; un bouton permet de revenir au calcul.
+- La paie utilise les heures calculées, pause déjà déduite. Au-delà de la journée normale des paramètres de paie, ce sont des heures supplémentaires, quel que soit l'horaire.
+- Le calcul est refait à chaque réception et chaque heure pour les sept derniers jours. Les fiches validées ne changent pas.
 
 ## Solde de tout compte
 

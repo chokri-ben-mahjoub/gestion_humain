@@ -22,7 +22,7 @@ export async function snapshot(client: pg.PoolClient, id: string): Promise<Snaps
   const { rows } = await client.query<Snapshot>(
     `SELECT first_name AS "firstName", last_name AS "lastName", email, role, is_active AS "isActive", phone,
             job_title AS "jobTitle", department_id AS department, manager_id AS manager, hire_date AS "hireDate",
-            annual_leave_days AS "annualLeaveDays", salary,
+            annual_leave_days AS "annualLeaveDays", salary, clock_id AS "clockId",
             jsonb_build_array(birth_date, address, national_id, social_security, marital_status, children,
                               emergency_name, emergency_phone)::text AS personal
        FROM employees WHERE id = $1 FOR UPDATE`,

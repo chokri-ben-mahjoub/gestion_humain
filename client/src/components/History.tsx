@@ -12,6 +12,7 @@ const fields: Record<string, string> = {
   firstName: t('Prénom'), lastName: t('Nom'), email: t('E-mail'), role: t('Rôle'), isActive: t('Compte'), phone: t('Téléphone'),
   jobTitle: t('Poste'), department: t('Service'), manager: t('Responsable'), hireDate: t('Date d’embauche'),
   annualLeaveDays: t('Jours de congé par an'), salary: t('Salaire'), personal: t('Informations personnelles'),
+  clockId: t('Numéro dans la pointeuse'),
 };
 
 function shown(field: string, value: string | boolean): string {

@@ -4,17 +4,33 @@ import { api, type AttendanceStatus, type DayPerson, type Entry } from '../api';
 import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
 import Icon from '../components/Icon';
+import MonthHours from '../components/MonthHours';
 import PointageCard from '../components/PointageCard';
+import Timeclock from '../components/Timeclock';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
-import { attendanceStatuses, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
+import { attendanceStatuses, duration, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
 import { t } from '../i18n';
 
 const tone: Record<AttendanceStatus, Tone> = { present: 'good', retard: 'warn', teletravail: 'info', absent: 'bad' };
 
-function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void }) {
+/** Heures de la journée et ce que les pointages montrent d'anormal. */
+function details(e: Entry): string[] {
+  return [
+    e.checkIn || e.checkOut ? `${e.checkIn ?? '…'} ${t('→')} ${e.checkOut ?? '…'}` : '',
+    e.worked != null ? duration(e.worked) : '',
+    e.late ? t('{n} min de retard', { n: e.late }) : '',
+    e.early ? t('parti {n} min plus tôt', { n: e.early }) : '',
+  ].filter(Boolean);
+}
+
+function EntryForm({ person, automatic, onClose }: { person: DayPerson; automatic: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (body: object) => api('/attendance', body, 'PUT'),
+    onSuccess: () => { void queryClient.invalidateQueries(); onClose(); },
+  });
+  const reset = useMutation({
+    mutationFn: () => api(`/attendance/${person.employeeId}/${person.day}`, undefined, 'DELETE'),
     onSuccess: () => { void queryClient.invalidateQueries(); onClose(); },
   });
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -25,7 +41,7 @@ function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void
     <Modal title={person.employee} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit}>
         <p className="text-muted first-letter:uppercase">{weekDate(person.day)}</p>
-        <Alert>{save.error?.message}</Alert>
+        <Alert>{(save.error ?? reset.error)?.message}</Alert>
         <label className="block"><span className="label">{t('Statut')}</span>
           <select className="input" name="status" defaultValue={person.status ?? 'present'}>
             {Object.entries(attendanceStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -37,6 +53,9 @@ function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void
         </div>
         <label className="block"><span className="label">{t('Note')}</span><input className="input" name="note" maxLength={300} defaultValue={person.note ?? ''} /></label>
         <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
+        {automatic && person.status && (person.source === 'manuel' ? (
+          <button type="button" className="btn-ghost w-full" disabled={reset.isPending} onClick={() => reset.mutate()}>{t('Revenir au calcul d’après les pointages')}</button>
+        ) : <p className="text-sm text-muted">{t('Une saisie à la main remplace le calcul automatique de cette journée.')}</p>)}
       </form>
     </Modal>
   );
@@ -45,7 +64,7 @@ function EntryForm({ person, onClose }: { person: DayPerson; onClose: () => void
 function TeamSheet() {
   const [day, setDay] = useState(today);
   const [edited, setEdited] = useState<DayPerson | null>(null);
-  const query = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => api<{ holiday: string | null; people: DayPerson[] }>(`/attendance/day?day=${day}`) });
+  const query = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => api<{ holiday: string | null; automatic?: boolean; people: DayPerson[] }>(`/attendance/day?day=${day}`) });
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -61,8 +80,9 @@ function TeamSheet() {
               <Avatar name={p.employee} id={p.employeeId} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{p.employee}</p>
-                <p className="truncate text-sm text-muted">{p.checkIn ? `${p.checkIn} ${t('→')} ${p.checkOut ?? '…'}` : p.jobTitle}{p.note && ` · ${p.note}`}</p>
+                <p className="truncate text-sm text-muted">{details(p).join(' · ') || p.jobTitle}{p.note && ` · ${p.note}`}</p>
               </div>
+              {p.incomplete && <Badge tone="warn">{t('Pointage incomplet')}</Badge>}
               {p.status ? <Badge tone={tone[p.status]}>{attendanceStatuses[p.status]}</Badge>
                 : p.leave ? <Badge tone="info">{leaveTypes[p.leave]}</Badge> : <Badge>{holiday ? t('Férié') : t('Non saisi')}</Badge>}
               {p.canEdit && (
@@ -72,7 +92,7 @@ function TeamSheet() {
           ))}
         </ul>
       )}</Loaded>
-      {edited && <EntryForm person={edited} onClose={() => setEdited(null)} />}
+      {edited && <EntryForm person={edited} automatic={query.data?.automatic ?? false} onClose={() => setEdited(null)} />}
     </>
   );
 }
@@ -97,7 +117,7 @@ function MyMonth() {
               <li key={d.day} className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-bold first-letter:uppercase">{weekDate(d.day)}</p>
-                  <p className="text-sm text-muted">{d.checkIn ? `${d.checkIn} ${t('→')} ${d.checkOut ?? '…'}` : '—'}</p>
+                  <p className="text-sm text-muted">{details(d).join(' · ') || '—'}{d.incomplete && ` · ${t('Pointage incomplet')}`}</p>
                 </div>
                 <Badge tone={tone[d.status!]}>{attendanceStatuses[d.status!]}</Badge>
               </li>
@@ -110,14 +130,18 @@ function MyMonth() {
 }
 
 export default function Presences() {
-  const lead = useAuth().user!.role !== 'employe';
-  const [view, setView] = useState<'equipe' | 'moi'>(lead ? 'equipe' : 'moi');
+  const { role } = useAuth().user!;
+  const lead = role !== 'employe';
+  const [view, setView] = useState<'equipe' | 'mois' | 'moi' | 'pointeuse'>(lead ? 'equipe' : 'moi');
   return (
     <>
       <PageTitle title={t('Présences')} subtitle={t('Présences, retards et absences')}>
-        {lead && <Segmented value={view} onChange={setView} options={[['equipe', t('Feuille du jour')], ['moi', t('Mon pointage')]]} />}
+        {lead && <Segmented value={view} onChange={setView} options={[
+          ['equipe', t('Feuille du jour')], ['mois', t('Heures du mois')], ['moi', t('Mon pointage')],
+          ...(role === 'admin_rh' ? [['pointeuse', t('Pointeuse')] as ['pointeuse', string]] : []),
+        ]} />}
       </PageTitle>
-      {view === 'equipe' ? <TeamSheet /> : <MyMonth />}
+      {view === 'equipe' ? <TeamSheet /> : view === 'mois' ? <MonthHours /> : view === 'pointeuse' ? <Timeclock /> : <MyMonth />}
     </>
   );
 }

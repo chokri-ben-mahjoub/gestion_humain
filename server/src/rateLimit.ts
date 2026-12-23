@@ -9,7 +9,7 @@ const CONNECTION_FACTOR = 20;
 const header = (req: Request, name: string) => req.get(name)?.split(',')[0]?.trim() || undefined;
 
 /** Adresse qui se connecte réellement à l'hébergeur (non falsifiable sur Render). */
-const connectionIp = (req: Request) =>
+export const connectionIp = (req: Request) =>
   (config.onRender && header(req, 'cf-connecting-ip')) || req.ip || 'inconnue';
 
 /** Adresse du visiteur, derrière le relais Vercel le cas échéant. */
