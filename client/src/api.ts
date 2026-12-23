@@ -74,6 +74,13 @@ export interface Loan {
   /** Sans mois : versement direct, hors paie. */
   repayments: { id: string; month: string | null; amount: number; day: string }[];
 }
+export interface AdminRequest {
+  id: string; employeeId: string; employee: string; note: string | null; status: LeaveStatus;
+  type: 'attestation_travail' | 'attestation_salaire' | 'certificat_travail' | 'autre';
+  decisionComment: string | null; decidedBy: string | null; createdOn: string; canDecide: boolean;
+  /** Présente quand un document a été établi. */
+  reference: string | null;
+}
 export interface PayrollSettings {
   company: { name: string; address: string; taxId: string; socialId: string };
   currency: string; monthlyDays: number; monthlyHours: number; dailyHours: number; breakMinutes: number;

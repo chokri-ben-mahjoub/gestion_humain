@@ -18,6 +18,7 @@ erDiagram
   employees ||--o{ payroll_items : "primes, retenues"
   employees ||--o{ loans : "avances, prêts"
   loans ||--o{ loan_repayments : "remboursé par"
+  employees ||--o{ admin_requests : "demande"
   employees ||--o{ payslips : "fiches validées"
 ```
 
@@ -34,6 +35,7 @@ erDiagram
 | `payroll_settings` | taux, cotisations, barème et en-tête des fiches (une ligne) |
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
 | `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
+| `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
 | `payslips` | copie figée de chaque fiche validée |
 
 Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
@@ -51,6 +53,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
+| Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
 | Mon compte | oui | oui | oui |
 
 ## Règles
@@ -63,6 +66,12 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Aucun e-mail n'est nécessaire.
+
+## Demandes administratives
+
+- Attestation de travail, attestation de salaire et certificat de travail (après un départ) sont générés en PDF, en français, à l'accord des RH. Le contenu est alors figé et numéroté (`RH-année-numéro`).
+- Le PDF porte le nom de la personne qui l'a établi ; la signature et le cachet s'ajoutent à la main.
+- Les autres demandes reçoivent une réponse en commentaire. Un document annulé n'est plus téléchargeable.
 
 ## Paie
 

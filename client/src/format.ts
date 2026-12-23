@@ -1,4 +1,4 @@
-import type { AttendanceStatus, Departure, LeaveStatus, LeaveType, Role } from './api';
+import type { AdminRequest, AttendanceStatus, Departure, LeaveStatus, LeaveType, Role } from './api';
 import { locale, t } from './i18n';
 
 export const roles: Record<Role, string> = { admin_rh: t('Administrateur RH'), manager: t('Manager'), employe: t('Employé') };
@@ -8,6 +8,10 @@ export const departureReasons: Record<Departure['reason'], string> = {
   fin_essai: t('Fin de période d’essai'), retraite: t('Retraite'), autre: t('Autre motif'),
 };
 export const loanKinds = { avance: t('Avance sur salaire'), pret: t('Prêt') } as const;
+export const requestTypes: Record<AdminRequest['type'], string> = {
+  attestation_travail: t('Attestation de travail'), attestation_salaire: t('Attestation de salaire'),
+  certificat_travail: t('Certificat de travail'), autre: t('Autre demande'),
+};
 export const maritalStatuses = { celibataire: t('Célibataire'), marie: t('Marié(e)'), divorce: t('Divorcé(e)'), veuf: t('Veuf / veuve') } as const;
 export const money = (value: number) =>
   new Intl.NumberFormat(locale === 'fr-FR' ? 'fr-TN' : locale, { style: 'currency', currency: 'TND' }).format(value);
