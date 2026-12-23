@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { config } from '../config.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
 import { record, recordChanges, snapshot } from '../history.js';
+import { limit } from '../rateLimit.js';
 import { email, personName, uuid } from '../validation.js';
 
 export const role = z.enum(['admin_rh', 'manager', 'employe'], 'Rôle invalide.');
@@ -29,6 +31,18 @@ export async function applyRights(client: pg.PoolClient, id: string, next: { rol
   // Qui devient simple employé n'est plus responsable de personne.
   if (next.role === 'employe') await client.query('UPDATE employees SET manager_id = NULL WHERE manager_id = $1', [id]);
 }
+
+/** Données effacées par la réinitialisation. Les réglages (paie, pointeuse, horaires, jours fériés, accès) restent. */
+const RESET_TABLES = [
+  'leave_requests', 'attendance', 'documents', 'payroll_items', 'payslips', 'contracts', 'loan_repayments', 'loans',
+  'admin_requests', 'notifications', 'expenses', 'objectives', 'reviews', 'settlements', 'shift_assignments',
+  'punches', 'clock_users', 'action_log',
+];
+
+const resetSchema = z.object({
+  password: z.string().min(1, 'Mot de passe requis.').max(200),
+  confirmation: z.literal('VIDER', 'Tapez VIDER pour confirmer.'),
+});
 
 /** Comptes, accès par rôle et historique, réservés aux RH. Le mot de passe passe par /api/employees/:id/password. */
 export function usersRouter(pool: pg.Pool): Router {
@@ -90,6 +104,23 @@ export function usersRouter(pool: pg.Pool): Router {
       [config.timeZone, query.action, query.before ?? null],
     );
     res.json({ items: rows.slice(0, 50), more: rows.length > 50 });
+  });
+
+  /** Efface toutes les données ; seul le compte de l'administrateur qui le demande est gardé. */
+  router.post('/reset', ...limit(5, 'Trop de tentatives. Réessayez dans quelques minutes.'), admin, async (req, res) => {
+    const data = resetSchema.parse(req.body);
+    const id = req.account!.id;
+    const { rows } = await pool.query('SELECT password_hash FROM employees WHERE id = $1', [id]);
+    if (!(await bcrypt.compare(data.password, rows[0].password_hash))) {
+      throw new HttpError(400, 'Le mot de passe actuel est incorrect.');
+    }
+    await transaction(pool, async (client) => {
+      await client.query(`TRUNCATE ${RESET_TABLES.join(', ')} RESTART IDENTITY`);
+      await client.query('UPDATE employees SET manager_id = NULL, department_id = NULL WHERE id = $1', [id]);
+      await client.query('DELETE FROM employees WHERE id <> $1', [id]);
+      await client.query('DELETE FROM departments');
+    });
+    res.status(204).end();
   });
 
   router.put('/:id', admin, async (req, res) => {

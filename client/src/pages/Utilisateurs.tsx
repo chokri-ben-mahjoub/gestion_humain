@@ -205,16 +205,58 @@ function Access() {
   return <Loaded query={query}>{(saved) => <AccessForm saved={saved} />}</Loaded>;
 }
 
+/** Efface toutes les données de l'application ; seul le compte de l'administrateur connecté reste. */
+function ResetData() {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const reset = useMutation({
+    mutationFn: () => api('/users/reset', { password, confirmation }),
+    onSuccess: () => { void queryClient.invalidateQueries(); setOpen(false); setPassword(''); setConfirmation(''); },
+  });
+  const close = () => { setOpen(false); reset.reset(); setPassword(''); setConfirmation(''); };
+  return (
+    <div className="card space-y-4">
+      <p className="font-extrabold">{t('Vider toutes les données')}</p>
+      <p className="text-muted">{t('Supprime les employés, départements, congés, présences, pointages, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.')}</p>
+      <Alert tone="good">{reset.isSuccess && t('Toutes les données ont été supprimées.')}</Alert>
+      <button type="button" className="btn-danger w-full" onClick={() => { reset.reset(); setOpen(true); }}>
+        <Icon name="alert" className="size-4" />{t('Vider toutes les données')}
+      </button>
+      {open && (
+        <Modal title={t('Vider toutes les données')} onClose={close}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
+            <p className="rounded-2xl bg-red-500/15 px-4 py-3 font-semibold text-red-800 dark:text-red-200">
+              {t('Cette action est définitive : les données supprimées ne peuvent pas être récupérées.')}
+            </p>
+            <Alert>{reset.error?.message}</Alert>
+            <label className="block"><span className="label">{t('Votre mot de passe')}</span>
+              <input className="input" type="password" dir="ltr" autoComplete="current-password" required maxLength={200}
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <label className="block"><span className="label">{t('Tapez VIDER pour confirmer.')}</span>
+              <input className="input" dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} required
+                value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+            </label>
+            <button className="btn-danger w-full" disabled={reset.isPending || confirmation !== 'VIDER'}>{t('Supprimer définitivement')}</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 export default function Utilisateurs() {
-  const [view, setView] = useState(useStartView(['comptes', 'acces', 'historique']));
+  const [view, setView] = useState(useStartView(['comptes', 'acces', 'historique', 'donnees']));
   const [creating, setCreating] = useState(false);
   return (
     <>
       <PageTitle title={t('Utilisateurs')} subtitle={t('Comptes, rôles et mots de passe')}>
-        <Segmented value={view} onChange={setView} options={[['comptes', t('Comptes')], ['acces', t('Accès par rôle')], ['historique', t('Historique')]]} />
+        <Segmented value={view} onChange={setView} options={[['comptes', t('Comptes')], ['acces', t('Accès par rôle')], ['historique', t('Historique')], ['donnees', t('Données')]]} />
         {view === 'comptes' && <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />{t('Ajouter un utilisateur')}</button>}
       </PageTitle>
-      {view === 'comptes' ? <Users /> : view === 'acces' ? <Access /> : <History />}
+      {view === 'comptes' ? <Users /> : view === 'acces' ? <Access /> : view === 'donnees' ? <ResetData /> : <History />}
       {creating && <EmployeeForm employee={null} onClose={() => setCreating(false)} />}
     </>
   );
