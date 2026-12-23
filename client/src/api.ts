@@ -164,6 +164,13 @@ export interface ReviewedPerson {
   id: string; name: string; jobTitle: string; kind: Review['kind'] | null; day: string | null;
   status: Review['status'] | null; rating: number | null; objectives: number;
 }
+export interface CnssDeclaration {
+  quarter: string; months: [string, string, string]; company: PayrollSettings['company']; currency: string;
+  lines: { employeeId: string; matricule: string; name: string; nationalId: string | null; socialSecurity: string | null; months: (number | null)[]; total: number }[];
+  totals: { months: number[]; salaries: number };
+  contributions: { label: string; employee: number; employer: number; total: number }[];
+  pending: { employeeId: string; name: string; month: string }[];
+}
 export type DayKind = 'semaine' | 'weekend' | 'ferie';
 export interface Overtime {
   id: string; employeeId: string; employee: string; day: string; minutes: number; reason: string | null;

@@ -755,6 +755,19 @@ export const ar: Record<string, string> = {
   'Cette action est définitive : les données supprimées ne peuvent pas être récupérées.': 'هذا الإجراء نهائي: لا يمكن استرجاع البيانات المحذوفة.',
   'Votre mot de passe': 'كلمة المرور الخاصة بك', 'Tapez VIDER pour confirmer.': 'اكتب VIDER للتأكيد.',
   'Supprimer définitivement': 'حذف نهائي',
+  // Déclaration CNSS
+  'Déclaration CNSS': 'تصريح الضمان الاجتماعي', '{n}e trimestre {year}': 'الثلاثي {n} لسنة {year}',
+  'Trimestre précédent': 'الثلاثي السابق', 'Trimestre suivant': 'الثلاثي التالي',
+  'Renseignez le numéro employeur CNSS dans les paramètres de paie.': 'أدخل رقم المؤجر في الضمان الاجتماعي في إعدادات الأجور.',
+  '{n} personne(s) sans numéro CNSS : complétez leur fiche, puis revalidez la paie.': '{n} شخص(أشخاص) بدون رقم ضمان اجتماعي: أكمل ملفاتهم ثم أعد المصادقة على الأجور.',
+  'Fiches à valider, absentes de la déclaration :': 'كشوف تنتظر المصادقة، غير موجودة في التصريح:',
+  'Aucune fiche validée ce trimestre.': 'لا يوجد كشف أجر مصادق عليه في هذا الثلاثي.',
+  'Nom et prénom': 'الاسم واللقب', 'Total': 'المجموع',
+  'à renseigner': 'يجب إدخاله', '{n} assuré(s)': '{n} مضمون(ين)', 'Cotisations du trimestre': 'مساهمات الثلاثي',
+  'Salarié {a} · Employeur {b}': 'الأجير {a} · المؤجر {b}',
+  'Établie à partir des fiches de paie validées. Vérifiez les montants avant de les reporter sur la déclaration de la CNSS.':
+    'معدّ انطلاقا من كشوف الأجور المصادق عليها. تحقق من المبالغ قبل نقلها إلى تصريح الضمان الاجتماعي.',
+  'Trimestre invalide.': 'ثلاثي غير صالح.',
   // Heures supplémentaires
   'Heures sup.': 'الساعات الإضافية', 'En semaine': 'أيام الأسبوع', 'Week-end': 'نهاية الأسبوع', 'Jour férié': 'عطلة رسمية',
   'Déclarer des heures supplémentaires': 'التصريح بساعات إضافية', 'Déclarer des heures': 'التصريح بساعات', 'Déclarer': 'تصريح',

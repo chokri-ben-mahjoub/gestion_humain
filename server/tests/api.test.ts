@@ -1224,3 +1224,30 @@ describe('heures supplémentaires', () => {
     expect((await as('membre').get('/api/overtime/detected?month=2026-03')).status).toBe(403);
   });
 });
+
+describe('déclaration CNSS', () => {
+  it('reprend les fiches validées du trimestre et signale celles à valider', async () => {
+    for (const who of ['chef', 'membre']) expect((await as(who).get('/api/payroll/cnss?quarter=2026-T1')).status).toBe(403);
+    expect((await as('admin').get('/api/payroll/cnss?quarter=2026-T5')).status).toBe(400);
+    expect((await as('admin').post(`/api/payroll/${ids.membre}/2026-01/validate`)).status).toBe(204);
+    const slip = (await as('admin').get(`/api/payroll/${ids.membre}/2026-01`)).body.payslip;
+
+    const d = (await as('admin').get('/api/payroll/cnss?quarter=2026-T1')).body;
+    expect(d.months).toEqual(['2026-01', '2026-02', '2026-03']);
+    // D'autres fiches du trimestre ont pu être validées plus haut : seule celle-ci est vérifiée en détail.
+    expect(d.lines).toContainEqual(expect.objectContaining({ employeeId: ids.membre, months: [slip.gross, null, null], total: slip.gross }));
+    const sum = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) * 1000) / 1000;
+    expect(d.totals.salaries).toBe(sum(d.lines.map((l: { total: number }) => l.total)));
+    expect(d.contributions.find((c: { label: string }) => c.label === 'CNSS').employee).toBeGreaterThanOrEqual(slip.contributions[0].amount);
+    expect(d.pending).toContainEqual({ employeeId: ids.membre, name: 'Test membre', month: '2026-02' });
+
+    const excel = await as('admin').get('/api/payroll/cnss/export?quarter=2026-T1');
+    expect(excel.status).toBe(200);
+    expect(excel.headers['content-type']).toContain('spreadsheetml');
+    const pdf = await as('admin').get('/api/payroll/cnss/pdf?quarter=2026-T1');
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+    const undo = await request(app).delete(`/api/payroll/${ids.membre}/2026-01/validate`).set('Authorization', `Bearer ${tokens.admin}`);
+    expect(undo.status).toBe(204);
+  });
+});

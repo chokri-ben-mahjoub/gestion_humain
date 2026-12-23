@@ -52,7 +52,7 @@ export const attendanceStatuses: Record<AttendanceStatus, string> = {
 export const duration = (minutes: number) => t('{h} h {m}', { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, '0') });
 
 const at = (day: string) => new Date(`${day}T00:00:00Z`);
-const format = (options: Intl.DateTimeFormatOptions) => {
+export const format = (options: Intl.DateTimeFormatOptions) => {
   const f = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
   return (day: string) => f.format(at(day));
 };

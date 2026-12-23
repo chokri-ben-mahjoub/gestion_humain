@@ -7,6 +7,7 @@ import { transaction } from '../db/pool.js';
 import { sendExcel, sheet, type Column } from '../excel.js';
 import { HttpError } from '../errors.js';
 import { clearNotifications, notifyPayslip, payslipSource } from '../notify.js';
+import { buildDeclaration, quarterMonths, renderDeclaration } from '../payroll/cnss.js';
 import { computePayslip, type Line } from '../payroll/compute.js';
 import { renderPayslip, type Sheet } from '../payroll/pdf.js';
 import { propose, renderReceipt, settlementItems, type Settlement } from '../payroll/settlement.js';
@@ -23,6 +24,8 @@ const itemSchema = z.object({
   amount: amount.positive('Le montant doit être positif.'),
   taxable: z.boolean().default(true),
 });
+
+const quarter = z.string().regex(/^\d{4}-T[1-4]$/, 'Trimestre invalide.');
 
 const settlementSchema = z.object({
   leaveDays: z.coerce.number('Nombre de jours invalide.').min(0, 'Nombre de jours invalide.').max(365, 'Nombre de jours invalide.'),
@@ -202,6 +205,53 @@ export function payrollRouter(pool: pg.Pool): Router {
       money('Net à payer', (s) => s.payslip.net),
       money('Coût employeur', (s) => s.payslip.employerCost),
     ], rows, true)]);
+  });
+
+  /** Déclaration CNSS du trimestre, faite des fiches validées ; les fiches encore à valider sont signalées. */
+  const declaration = async (period: string) => {
+    const months = quarterMonths(period);
+    const current = now().day.slice(0, 7);
+    const [settings, { rows }, drafts] = await Promise.all([
+      loadSettings(pool),
+      pool.query<{ employeeId: string; month: string; data: Sheet }>(
+        'SELECT employee_id AS "employeeId", month, data FROM payslips WHERE month = ANY($1) ORDER BY month', [months],
+      ),
+      Promise.all(months.filter((m) => m <= current).map(async (m) => (await sheets(pool, m))
+        .filter((s) => !s.validated && !s.noSalary).map((s) => ({ employeeId: s.employeeId, name: s.employee.name, month: m })))),
+    ]);
+    return buildDeclaration(period, settings.company, settings.currency,
+      rows.map((r) => ({ employeeId: r.employeeId, month: r.month, sheet: r.data })), drafts.flat());
+  };
+
+  router.get('/cnss', admin, async (req, res) => {
+    res.json(await declaration(quarter.parse(req.query.quarter)));
+  });
+
+  router.get('/cnss/export', admin, async (req, res) => {
+    const d = await declaration(quarter.parse(req.query.quarter));
+    const label = (m: string) => `${m.slice(5)}/${m.slice(0, 4)} (${d.currency})`;
+    type Row = (typeof d.lines)[number];
+    await sendExcel(res, `cnss-${d.quarter}.xlsx`, [
+      sheet<Row>(`Salaires ${d.quarter}`, [
+        { title: 'N° CNSS', width: 16, value: (l) => l.socialSecurity },
+        { title: 'Nom et prénom', width: 28, value: (l) => l.name },
+        { title: 'N° CIN', width: 12, value: (l) => l.nationalId },
+        { title: 'Matricule', width: 12, value: (l) => l.matricule },
+        ...d.months.map((m, i): Column<Row> => ({ title: label(m), width: 16, kind: 'money', value: (l) => l.months[i] })),
+        { title: `Total (${d.currency})`, width: 16, kind: 'money', value: (l) => l.total },
+      ], d.lines, true),
+      sheet<(typeof d.contributions)[number]>('Cotisations', [
+        { title: 'Cotisation', width: 28, value: (c) => c.label },
+        { title: `Part salariale (${d.currency})`, width: 18, kind: 'money', value: (c) => c.employee },
+        { title: `Part patronale (${d.currency})`, width: 18, kind: 'money', value: (c) => c.employer },
+        { title: `Total (${d.currency})`, width: 16, kind: 'money', value: (c) => c.total },
+      ], d.contributions, true),
+    ]);
+  });
+
+  router.get('/cnss/pdf', admin, async (req, res) => {
+    const d = await declaration(quarter.parse(req.query.quarter));
+    res.attachment(`cnss-${d.quarter}.pdf`).type('application/pdf').send(await renderDeclaration(d));
   });
 
   /** Mes fiches validées. */
