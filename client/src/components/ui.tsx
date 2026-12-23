@@ -57,10 +57,13 @@ export function useStartView<T extends string>(allowed: T[]): T {
 export function Segmented<T extends string>({ value, onChange, options }: {
   value: T; onChange: (value: T) => void; options: [T, ReactNode][];
 }) {
+  // Sur téléphone, l'onglet choisi peut se trouver hors de la partie visible.
+  const active = useRef<HTMLButtonElement>(null);
+  useEffect(() => { active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [value]);
   return (
     <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-soft p-1" role="group">
       {options.map(([key, label]) => (
-        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}
+        <button key={key} ref={key === value ? active : undefined} type="button" aria-pressed={key === value} onClick={() => onChange(key)}
           className={`min-h-9 cursor-pointer rounded-xl px-3.5 text-sm font-bold whitespace-nowrap transition ${key === value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
           {label}
         </button>

@@ -55,7 +55,10 @@ async function buildDocument(
     throw new HttpError(400, 'Définissez d’abord le salaire de base.');
   }
   const { rows: payslips } = type === 'attestation_salaire' ? await db.query(
-    `SELECT month, (data->'payslip'->>'gross')::float8 AS gross, (data->'payslip'->>'net')::float8 AS net
+    `SELECT month, (data->'payslip'->>'gross')::float8 AS gross, 
+            -- Les frais remboursés ne sont pas du salaire.
+            ((data->'payslip'->>'net')::numeric - coalesce((SELECT sum((r->>'amount')::numeric)
+               FROM jsonb_array_elements(data->'payslip'->'reimbursements') r), 0))::float8 AS net
        FROM payslips WHERE employee_id = $1 ORDER BY month DESC LIMIT 3`, [employeeId],
   ) : { rows: [] };
   const { rows: [{ n }] } = await db.query(`SELECT nextval('admin_request_number')::int AS n`);

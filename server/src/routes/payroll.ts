@@ -86,6 +86,14 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       WHERE remaining > 0 ORDER BY created_at`,
     [period, employeeId],
   );
+  // Une dépense attend la première fiche validée à partir de son mois.
+  const expenses = await db.query(
+    `SELECT employee_id AS "employeeId", id, category, day, amount::float8 AS amount
+       FROM expenses WHERE status = 'approuve' AND paid_month IS NULL AND paid_on IS NULL
+        AND day < $1::date + interval '1 month' AND ($2::uuid IS NULL OR employee_id = $2)
+      ORDER BY day, created_at`,
+    [first, employeeId],
+  );
   const of = <T extends { employeeId: string }>(rows: T[], id: string) => rows.filter((r) => r.employeeId === id);
   const today = now().day;
 
@@ -102,7 +110,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
         month: period, today, baseSalary: baseSalary ?? 0, hireDate: employee.hireDate,
         departureDate: employee.departureDate, married: !!married, children,
         attendance: of(attendance.rows, id), leaves: of(leaves.rows, id), items: of(items.rows, id),
-        loans: of(loans.rows, id),
+        loans: of(loans.rows, id), expenses: of(expenses.rows, id),
         holidays: holidays.rows.map((h) => h.day),
       }, settings),
     };
@@ -231,6 +239,8 @@ export function payrollRouter(pool: pg.Pool): Router {
       for (const r of payslip.repayments) {
         await client.query('INSERT INTO loan_repayments (loan_id, month, amount) VALUES ($1, $2, $3)', [r.loanId, p.month, r.amount]);
       }
+      await client.query('UPDATE expenses SET paid_month = $2 WHERE id = ANY($1)',
+        [(payslip.reimbursements ?? []).map((r) => r.expenseId), p.month]);
       await notifyPayslip(client, p.employeeId, p.month);
     });
     res.status(204).end();
@@ -245,6 +255,8 @@ export function payrollRouter(pool: pg.Pool): Router {
       );
       if (!rowCount) throw new HttpError(404, 'Cette fiche n’est pas validée.');
       await clearNotifications(client, payslipSource(p.employeeId, p.month));
+      await client.query('UPDATE expenses SET paid_month = NULL WHERE employee_id = $1 AND paid_month = $2',
+        [p.employeeId, p.month]);
       // Les mensualités de ce mois redeviennent dues.
       await client.query(
         'DELETE FROM loan_repayments WHERE month = $2 AND loan_id IN (SELECT id FROM loans WHERE employee_id = $1)',

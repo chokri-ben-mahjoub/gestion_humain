@@ -225,7 +225,7 @@ describe('calcul de paie', () => {
   // Juin 2026 : 22 jours ouvrés, le 1er est un lundi.
   const input = (extra: Partial<PayInput> = {}): PayInput => ({
     month: '2026-06', today: '2026-07-01', baseSalary: 2200, hireDate: '2020-01-01', departureDate: null, married: false, children: 0,
-    attendance: [], leaves: [], items: [], loans: [], holidays: [], ...extra,
+    attendance: [], leaves: [], items: [], loans: [], expenses: [], holidays: [], ...extra,
   });
   const at = (day: string, status = 'present', checkIn: string | null = '08:00', checkOut: string | null = '17:00') =>
     ({ day, status, checkIn, checkOut });
@@ -288,6 +288,14 @@ describe('calcul de paie', () => {
     const slip = computePayslip(input({ loans }), DEFAULT_SETTINGS);
     expect(slip.repayments).toEqual([{ loanId: 'a', amount: 1000 }, { loanId: 'b', amount: 660.993 }]);
     expect(slip.net).toBe(0);
+  });
+  it('ajoute les frais au net seulement, sans qu’un prêt les absorbe', () => {
+    const expenses: PayInput['expenses'] = [{ id: 'x', category: 'repas', day: '2026-06-03', amount: 45.5 }];
+    const slip = computePayslip(input({ expenses }), DEFAULT_SETTINGS);
+    expect(slip).toMatchObject({ gross: 2200, net: 1706.493, employerCost: computePayslip(input(), DEFAULT_SETTINGS).employerCost });
+    expect(slip.reimbursements).toEqual([{ expenseId: 'x', label: 'Repas', detail: '03/06/2026', amount: 45.5 }]);
+    expect(computePayslip(input({ expenses, loans: [{ id: 'a', kind: 'pret', due: 5000 }] }), DEFAULT_SETTINGS))
+      .toMatchObject({ net: 45.5, repayments: [{ amount: 1660.993 }] });
   });
   it('ajoute primes et retenues', () => {
     const slip = computePayslip(input({ items: [
@@ -674,6 +682,95 @@ describe('notifications', () => {
     expect((await inbox('equipier')).items.map((n) => n.read)).toEqual([true, false]);
     expect((await as('equipier').post('/api/notifications/read')).status).toBe(204);
     expect((await inbox('equipier')).unread).toBe(0);
+  });
+});
+
+describe('notes de frais', () => {
+  const pdf = Buffer.from('%PDF-1.4 reçu');
+  const spent = { category: 'transport', day: '2026-02-10', amount: 80.5, note: 'Taxi — client' };
+  const send = (who: string, body: object, name = 'reçu.pdf', content = pdf) => request(app).post('/api/expenses')
+    .set('Authorization', `Bearer ${tokens[who]}`).set('Content-Type', 'application/octet-stream')
+    .set('X-Nom-Fichier', encodeURIComponent(name)).set('X-Depense', encodeURIComponent(JSON.stringify(body))).send(content);
+  const act = (who: string, id: string, path: string, body: object = {}) => as(who).post(`/api/expenses/${id}/${path}`, body);
+  const mine = async () => (await as('voyageur').get('/api/expenses')).body;
+  const sheet = (month: string) => `/api/payroll/${ids.voyageur}/${month}`;
+  const refunds = async (month: string) => ((await as('admin').get(sheet(month))).body.payslip.reimbursements as { amount: number }[]).map((r) => r.amount);
+  const reopen = (month: string) => request(app).delete(`${sheet(month)}/validate`).set('Authorization', `Bearer ${tokens.admin}`);
+  let id: string;
+
+  it('exige un reçu et une dépense valides', async () => {
+    await create('voyageur', { managerId: ids.chef, salary: 1500 });
+    expect((await request(app).post('/api/expenses')).status).toBe(401);
+    expect((await send('voyageur', spent, 'reçu.pdf', Buffer.from('<script>'))).status).toBe(400);
+    expect((await send('voyageur', spent, 'reçu.docx', Buffer.from([0x50, 0x4b, 3, 4]))).status).toBe(400);
+    expect((await send('voyageur', spent, 'gros.pdf', Buffer.concat([pdf, Buffer.alloc(2_100_000)]))).status).toBe(413);
+    for (const wrong of [{ amount: 0 }, { category: 'loisirs' }, { day: '2999-01-01' }, { day: '' }]) {
+      expect((await send('voyageur', { ...spent, ...wrong })).status).toBe(400);
+    }
+    expect((await send('voyageur', { ...spent, employeeId: ids.membre })).status).toBe(403);
+    expect(await mine()).toEqual([]);
+  });
+  it('réserve la note à la personne et aux RH, et la décision aux RH', async () => {
+    id = (await send('voyageur', spent)).body.id;
+    expect(await mine()).toMatchObject([{ id, ...spent, receipt: 'reçu.pdf', status: 'en_attente', canDecide: false, paidMonth: null }]);
+    for (const who of ['chef', 'voyageur']) {
+      expect((await as(who).get('/api/expenses?scope=toutes')).status).toBe(403);
+      expect((await act(who, id, 'decision', { decision: 'approuve' })).status).toBe(403);
+      expect((await as(who).put(`/api/expenses/${id}/paid`, { paid: true })).status).toBe(403);
+    }
+    expect((await as('chef').get('/api/expenses')).body).toEqual([]);
+    expect((await as('chef').get(`/api/expenses/${id}/receipt`)).status).toBe(404);
+    expect((await act('chef', id, 'cancel')).status).toBe(404);
+    for (const who of ['voyageur', 'admin']) {
+      const file = await as(who).get(`/api/expenses/${id}/receipt`);
+      expect(file.headers['content-disposition']).toContain('attachment');
+      expect(Buffer.compare(file.body, pdf)).toBe(0);
+    }
+    const announced = (await as('admin').get('/api/notifications')).body.items.filter((n: { data: { about: string } }) => n.data.about === 'frais');
+    expect(announced).toMatchObject([{ kind: 'demande', data: { type: 'transport', amount: 80.5, employee: 'Test voyageur' } }]);
+  });
+  it('rembourse une seule fois, sur la première fiche validée', async () => {
+    expect(await refunds('2026-02')).toEqual([]);
+    expect((await act('admin', id, 'decision', { decision: 'approuve' })).status).toBe(204);
+    expect((await act('admin', id, 'decision', { decision: 'refuse' })).status).toBe(409);
+    expect((await as('voyageur').get('/api/notifications')).body.items[0]).toMatchObject({ kind: 'decision', data: { about: 'frais', status: 'approuve' } });
+    // Pas avant le mois de la dépense ; ensuite, la première fiche validée la prend.
+    expect(await refunds('2026-01')).toEqual([]);
+    expect(await refunds('2026-02')).toEqual([80.5]);
+    expect((await as('admin').post(`${sheet('2026-03')}/validate`)).status).toBe(204);
+    expect((await mine())[0].paidMonth).toBe('2026-03');
+    expect(await refunds('2026-02')).toEqual([]);
+    expect(await refunds('2026-03')).toEqual([80.5]);
+    expect((await as('voyageur').get(`${sheet('2026-03')}/pdf`)).status).toBe(200);
+    expect((await act('admin', id, 'cancel')).status).toBe(409);
+    expect((await as('admin').put(`/api/expenses/${id}/paid`, { paid: true })).status).toBe(409);
+  });
+  it('ne compte pas les frais dans l’attestation de salaire', async () => {
+    const asked = (await as('voyageur').post('/api/requests', { type: 'attestation_salaire' })).body.id;
+    expect((await as('admin').post(`/api/requests/${asked}/decision`, { decision: 'approuve' })).status).toBe(204);
+    const { salary } = (await pool.query('SELECT document FROM admin_requests WHERE id = $1', [asked])).rows[0].document;
+    const [{ net }] = (await as('voyageur').get('/api/payroll/me')).body;
+    expect(salary.payslips[0].net).toBeCloseTo(net - 80.5, 3);
+  });
+  it('redevient due si la validation est annulée, ou se règle hors paie', async () => {
+    expect((await reopen('2026-03')).status).toBe(204);
+    expect(await refunds('2026-03')).toEqual([80.5]);
+    const pay = (paid: boolean) => as('admin').put(`/api/expenses/${id}/paid`, { paid });
+    expect((await pay(true)).status).toBe(204);
+    expect((await mine())[0]).toMatchObject({ paidOn: now().day, paidMonth: null });
+    expect(await refunds('2026-03')).toEqual([]);
+    expect((await act('admin', id, 'cancel')).status).toBe(409);
+    expect((await pay(false)).status).toBe(204);
+    expect(await refunds('2026-03')).toEqual([80.5]);
+    expect((await act('voyageur', id, 'cancel')).status).toBe(409);
+    expect((await act('admin', id, 'cancel')).status).toBe(204);
+    expect(await refunds('2026-03')).toEqual([]);
+  });
+  it('ne rembourse pas deux fois quand deux mois sont validés en même temps', async () => {
+    const twice = (await send('admin', { ...spent, employeeId: ids.voyageur })).body.id;
+    await act('admin', twice, 'decision', { decision: 'approuve' });
+    await Promise.all(['2026-04', '2026-05'].map((m) => as('admin').post(`${sheet(m)}/validate`)));
+    expect([...await refunds('2026-04'), ...await refunds('2026-05')]).toEqual([80.5]);
   });
 });
 

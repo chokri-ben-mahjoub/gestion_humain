@@ -1,7 +1,7 @@
 import type pg from 'pg';
 
 type Db = pg.Pool | pg.PoolClient;
-type About = 'conge' | 'pret' | 'administrative';
+type About = 'conge' | 'pret' | 'administrative' | 'frais';
 
 /** Annonce une demande aux personnes qui peuvent la traiter, sauf à l'intéressé et à celui qui la saisit. */
 export async function notifyRequest(

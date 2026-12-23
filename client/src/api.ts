@@ -47,6 +47,8 @@ export interface Payslip {
   month: string; currency: string; base: number; gross: number; net: number; employerCost: number;
   earnings: PayLine[]; contributions: PayLine[]; taxes: PayLine[]; nonTaxable: PayLine[]; deductions: PayLine[];
   employer: PayLine[];
+  /** Absent des fiches validées avant les notes de frais. */
+  reimbursements?: PayLine[];
   counts: {
     workedDays: number; absentDays: number; unpaidDays: number; lateDays: number;
     overtimeHours: number; weekendHours: number; missingDays: number;
@@ -74,6 +76,14 @@ export interface Loan {
   /** Sans mois : versement direct, hors paie. */
   repayments: { id: string; month: string | null; amount: number; day: string }[];
 }
+export interface Expense {
+  id: string; employeeId: string; employee: string; category: 'transport' | 'repas' | 'hebergement' | 'fournitures' | 'autre';
+  day: string; amount: number; note: string | null; status: LeaveStatus; decisionComment: string | null; decidedBy: string | null;
+  /** Nom du fichier joint. */
+  receipt: string;
+  /** Remboursée sur la paie de ce mois, ou versée directement ce jour-là. */
+  paidMonth: string | null; paidOn: string | null; canDecide: boolean;
+}
 export interface AdminRequest {
   id: string; employeeId: string; employee: string; note: string | null; status: LeaveStatus;
   type: 'attestation_travail' | 'attestation_salaire' | 'certificat_travail' | 'autre';
@@ -85,6 +95,7 @@ export interface AdminRequest {
 type NotifiedRequest =
   | { about: 'conge'; type: LeaveType; startDate: string; endDate: string }
   | { about: 'pret'; type: Loan['kind'] }
+  | { about: 'frais'; type: Expense['category']; amount: number }
   | { about: 'administrative'; type: AdminRequest['type'] };
 export type Notification = { id: string; read: boolean; day: string } & (
   | { kind: 'demande'; data: NotifiedRequest & { employee: string } }
