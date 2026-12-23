@@ -1,6 +1,6 @@
 # Équipage — gestion des ressources humaines
 
-Employés, congés avec validation, présences, paie avec fiches PDF et tableau de bord. Trois rôles : Administrateur RH, Manager, Employé.
+Employés, congés avec validation, présences avec ou sans pointeuse, paie avec fiches PDF et tableau de bord. Trois rôles : Administrateur RH, Manager, Employé.
 
 Base de données, écrans et droits : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -19,6 +19,10 @@ Données de démonstration (base vide, en local seulement) : ajouter `DEMO_PASSW
 ## Tests
 
 `cd server` puis `npm test`. La base `rh_test` est recréée à chaque exécution.
+
+## Pointeuse
+
+À configurer dans l'application : Présences, onglet « Pointeuse ». Pointeuse ZKTeco connectée, programme sur un PC du bureau, import Excel/CSV ou aucune pointeuse : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#pointeuse).
 
 ## Production
 

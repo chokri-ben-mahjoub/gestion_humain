@@ -77,7 +77,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
   );
   const attendance = await db.query(
     `SELECT employee_id AS "employeeId", day, status, to_char(check_in, 'HH24:MI') AS "checkIn",
-            to_char(check_out, 'HH24:MI') AS "checkOut"
+            to_char(check_out, 'HH24:MI') AS "checkOut", worked_minutes AS worked
        FROM attendance WHERE day >= $1::date AND day < $1::date + interval '1 month'
         AND ($2::uuid IS NULL OR employee_id = $2)`,
     [first, employeeId],
