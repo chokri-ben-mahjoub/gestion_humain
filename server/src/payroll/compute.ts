@@ -1,5 +1,9 @@
 import type { Settings } from './settings.js';
 
+const EXPENSES = {
+  transport: 'Transport', repas: 'Repas', hebergement: 'Hébergement', fournitures: 'Fournitures', autre: 'Autre dépense',
+};
+
 export interface PayInput {
   month: string;
   /** Dernier jour pris en compte (aujourd'hui) : au-delà, rien n'est encore connu. */
@@ -15,6 +19,8 @@ export interface PayInput {
   leaves: { type: string; startDate: string; endDate: string }[];
   /** Mensualités dues ce mois-ci sur les avances et prêts. */
   loans: { id: string; kind: 'avance' | 'pret'; due: number }[];
+  /** Notes de frais approuvées et pas encore remboursées. */
+  expenses: { id: string; category: keyof typeof EXPENSES; day: string; amount: number }[];
   /** Jours fériés du mois. */
   holidays: string[];
   items: { kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean }[];
@@ -35,6 +41,8 @@ export interface Payslip {
   deductions: Line[];
   /** Part des retenues qui rembourse chaque avance ou prêt. */
   repayments: { loanId: string; amount: number }[];
+  /** Notes de frais remboursées avec cette fiche ; hors brut et hors impôt. Absent des fiches plus anciennes. */
+  reimbursements?: (Line & { expenseId: string })[];
   net: number;
   employer: Line[];
   employerCost: number;
@@ -209,6 +217,11 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     deductions.push({ label: loan.kind === 'avance' ? 'Remboursement d’avance' : 'Remboursement de prêt', amount: repaid });
   }
 
+  // Ajoutées après les retenues : un prêt ne se rembourse pas sur l'argent avancé par la personne.
+  const reimbursements = input.expenses.map((x) => ({
+    expenseId: x.id, label: EXPENSES[x.category], detail: x.day.split('-').reverse().join('/'), amount: round(x.amount),
+  }));
+
   return {
     month: input.month,
     currency: settings.currency,
@@ -220,7 +233,8 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
     nonTaxable,
     deductions,
     repayments,
-    net: available,
+    reimbursements,
+    net: round(available + total(reimbursements)),
     employer,
     employerCost: round(gross + total(employer) + total(nonTaxable)),
     counts,

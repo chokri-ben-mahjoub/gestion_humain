@@ -18,6 +18,7 @@ erDiagram
   employees ||--o{ payroll_items : "primes, retenues"
   employees ||--o{ loans : "avances, prêts"
   loans ||--o{ loan_repayments : "remboursé par"
+  employees ||--o{ expenses : "notes de frais"
   employees ||--o{ admin_requests : "demande"
   employees ||--o{ payslips : "fiches validées"
   employees ||--o{ notifications : "reçoit"
@@ -36,6 +37,7 @@ erDiagram
 | `payroll_settings` | taux, cotisations, barème et en-tête des fiches (une ligne) |
 | `payroll_items` | primes et retenues, d’un mois ou de chaque mois |
 | `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
+| `expenses` | notes de frais : dépense, reçu joint, décision, remboursement (paie ou versement direct) |
 | `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
 | `payslips` | copie figée de chaque fiche validée |
 | `notifications` | ce qui est annoncé à chaque personne, lu ou non |
@@ -55,6 +57,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
+| Notes de frais (onglet de Paie) | valider, suivre | les siennes | les siennes |
 | Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
 | Notifications (cloche) | demandes à traiter, échéances, réponses reçues | congés de son équipe, échéances, réponses reçues | réponses reçues |
 | Mon compte | oui | oui | oui |
@@ -73,7 +76,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 ## Notifications
 
 - Dans l'application seulement, relues chaque minute tant que l'onglet est affiché. Aucun e-mail.
-- Un congé demandé est annoncé au responsable, ou aux RH si personne d'autre ne peut le valider. Les avances, prêts et demandes administratives sont annoncés aux RH.
+- Un congé demandé est annoncé au responsable, ou aux RH si personne d'autre ne peut le valider. Les avances, prêts, notes de frais et demandes administratives sont annoncés aux RH.
 - La réponse, la fiche de paie validée et l'annulation par les RH sont annoncées à l'intéressé. Personne n'est averti de sa propre action.
 - Une demande traitée ou annulée disparaît des notifications de ceux qui devaient la traiter ; une fiche dont la validation est annulée, de celles de l'employé.
 - Les échéances suivent celles du tableau de bord : elles apparaissent 30 jours avant et disparaissent une fois réglées.
@@ -92,6 +95,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Un congé approuvé autre que « sans solde » est payé. Un jour ouvré sans saisie est payé et signalé.
 - Un jour férié de semaine est payé sans saisie. Les heures travaillées ce jour-là s'ajoutent au salaire, avec leur coefficient (1 par défaut : journée payée double). Un férié tombant le week-end suit la règle du week-end.
 - Avances et prêts : la mensualité est retenue sur le net à partir du mois choisi, sans jamais le rendre négatif. Elle est comptée comme remboursée à la validation de la fiche ; annuler la validation la rend de nouveau due. Les plafonds légaux de retenue ne sont pas contrôlés.
+- Notes de frais : une note validée par les RH s'ajoute au net de la première fiche validée à partir du mois de la dépense, hors brut, cotisations et impôt, et sans servir à rembourser un prêt. Annuler la validation la rend de nouveau due. Les RH peuvent aussi la noter remboursée hors paie (seul moyen après la dernière fiche d'un départ).
 - Le solde de tout compte (congés non pris, indemnités) n'est pas calculé : l'ajouter en primes.
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.

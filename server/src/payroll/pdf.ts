@@ -110,6 +110,7 @@ export function renderPayslip({ company, employee, payslip }: Sheet, draft: bool
   section('Impôts', payslip.taxes, -1);
   section('Primes non imposables', payslip.nonTaxable);
   section('Retenues', payslip.deductions, -1);
+  section('Remboursement de frais', payslip.reimbursements ?? []);
 
   doc.y += 10;
   rule();

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, type PayDetail, type PayItem, type PayLine, type PayRow } from '../api';
 import { useAuth } from '../auth';
+import Expenses, { useExpenses } from '../components/Expenses';
 import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
@@ -84,6 +85,7 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
               <Lines title={t('Impôts')} lines={p.taxes} currency={p.currency} negative />
               <Lines title={t('Primes non imposables')} lines={p.nonTaxable} currency={p.currency} />
               <Lines title={t('Retenues')} lines={p.deductions} currency={p.currency} negative />
+              <Lines title={t('Remboursement de frais')} lines={p.reimbursements ?? []} currency={p.currency} />
               <div className="rounded-2xl bg-forest px-4 py-3 text-white">
                 <p className="flex justify-between gap-3 text-lg font-extrabold"><span>{t('Net à payer')}</span><span>{money(p.net, p.currency)}</span></p>
                 <p className="flex justify-between gap-3 text-sm text-white/70"><span>{t('Brut')} {money(p.gross, p.currency)}</span><span>{t('Coût employeur')} {money(p.employerCost, p.currency)}</span></p>
@@ -229,21 +231,25 @@ function MyPayslips() {
 
 export default function Paie() {
   const admin = useAuth().user!.role === 'admin_rh';
-  const [view, setView] = useState<'mois' | 'avances' | 'moi' | 'mesAvances' | 'parametres'>(
-    useStartView(admin ? ['mois', 'avances', 'moi', 'mesAvances'] : ['moi', 'mesAvances']));
+  const [view, setView] = useState<'mois' | 'avances' | 'frais' | 'moi' | 'mesAvances' | 'mesFrais' | 'parametres'>(
+    useStartView(admin ? ['mois', 'avances', 'frais', 'moi', 'mesAvances', 'mesFrais'] : ['moi', 'mesAvances', 'mesFrais']));
   const pending = useLoans('toutes', admin).data?.filter((l) => l.status === 'en_attente').length;
+  const pendingExpenses = useExpenses('toutes', admin).data?.filter((x) => x.status === 'en_attente').length;
   return (
     <>
       <PageTitle title={t('Paie')} subtitle={admin ? t('Salaires, fiches de paie et taux') : t('Mes fiches de paie')}>
         <Segmented value={view} onChange={setView} options={admin
           ? [['mois', t('Paie du mois')], ['avances', pending ? t('Avances et prêts ({n})', { n: pending }) : t('Avances et prêts')],
-            ['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['parametres', t('Paramètres')]]
-          : [['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')]]} />
+            ['frais', pendingExpenses ? t('Notes de frais ({n})', { n: pendingExpenses }) : t('Notes de frais')],
+            ['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['mesFrais', t('Mes frais')], ['parametres', t('Paramètres')]]
+          : [['moi', t('Mes fiches')], ['mesAvances', t('Mes avances')], ['mesFrais', t('Mes frais')]]} />
       </PageTitle>
       {view === 'mois' && <MonthSheet />}
       {view === 'avances' && <Loans key="toutes" admin />}
       {view === 'moi' && <MyPayslips />}
       {view === 'mesAvances' && <Loans key="miennes" admin={false} />}
+      {view === 'frais' && <Expenses key="toutes" admin />}
+      {view === 'mesFrais' && <Expenses key="miennes" admin={false} />}
       {view === 'parametres' && <PayrollSettingsForm />}
     </>
   );

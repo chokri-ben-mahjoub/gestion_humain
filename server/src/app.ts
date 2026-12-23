@@ -13,6 +13,7 @@ import { dashboardRouter } from './routes/dashboard.js';
 import { departmentsRouter } from './routes/departments.js';
 import { documentsRouter } from './routes/documents.js';
 import { employeesRouter } from './routes/employees.js';
+import { expensesRouter } from './routes/expenses.js';
 import { holidaysRouter } from './routes/holidays.js';
 import { leavesRouter } from './routes/leaves.js';
 import { loansRouter } from './routes/loans.js';
@@ -48,6 +49,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/contracts', contractsRouter(pool));
   app.use('/api/departments', departmentsRouter(pool));
   app.use('/api/documents', documentsRouter(pool));
+  app.use('/api/expenses', expensesRouter(pool));
   app.use('/api/holidays', holidaysRouter(pool));
   app.use('/api/leaves', leavesRouter(pool));
   app.use('/api/attendance', attendanceRouter(pool));
