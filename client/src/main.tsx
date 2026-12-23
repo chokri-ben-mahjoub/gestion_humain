@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import App from './App';
 import { AuthProvider } from './auth';
+import MiseAJour from './components/MiseAJour';
 import './index.css';
 import './i18n';
 import { applyTheme } from './theme';
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <BrowserRouter><App /></BrowserRouter>
       </AuthProvider>
+      <MiseAJour />
     </QueryClientProvider>
   </StrictMode>,
 );
