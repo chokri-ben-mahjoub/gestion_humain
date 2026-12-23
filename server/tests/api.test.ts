@@ -584,6 +584,99 @@ describe('demandes administratives', () => {
   });
 });
 
+describe('notifications', () => {
+  const day = (offset: number) => new Date(Date.parse(now().day) + offset * 86_400_000).toISOString().slice(0, 10);
+  type Item = { id: string; kind: string; read: boolean; day: string; data: Record<string, string> };
+  const inbox = async (who: string) => (await as(who).get('/api/notifications')).body as { unread: number; items: Item[] };
+  /** Sans les échéances, qui dépendent des autres tests. */
+  const seen = async (who: string) => (await inbox(who)).items.filter((n) => n.kind !== 'echeance').map(({ kind, data }): Record<string, string> => ({ kind, ...data }));
+  const leave = { type: 'conge_paye', startDate: '2027-06-01', endDate: '2027-06-02' };
+  const ask = async (who: string, path: string, body: object) => (await as(who).post(path, body)).body.id as string;
+
+  it('annonce un congé au seul responsable, puis la réponse à la personne', async () => {
+    await create('leader', { role: 'manager' });
+    await create('equipier', { managerId: ids.leader, salary: 1500 });
+    await pool.query('DELETE FROM notifications');
+    const id = await ask('equipier', '/api/leaves', leave);
+    expect(await seen('leader')).toEqual([{ kind: 'demande', about: 'conge', employee: 'Test equipier', ...leave }]);
+    for (const who of ['admin', 'chef', 'equipier']) expect(await seen(who)).toEqual([]);
+    await as('leader').post(`/api/leaves/${id}/decision`, { decision: 'approuve' });
+    expect(await seen('leader')).toEqual([]);
+    expect(await seen('equipier')).toEqual([{ kind: 'decision', about: 'conge', status: 'approuve', ...leave }]);
+  });
+  it('s’adresse aux RH quand le responsable manque ou ne peut pas valider', async () => {
+    await pool.query('DELETE FROM notifications');
+    const own = await ask('leader', '/api/leaves', leave);
+    expect(await seen('admin')).toMatchObject([{ kind: 'demande', employee: 'Test leader' }]);
+    await as('leader').post(`/api/leaves/${own}/cancel`);
+    expect(await seen('admin')).toEqual([]);
+    await pool.query("UPDATE employees SET is_active = false WHERE id = $1", [ids.leader]);
+    await ask('equipier', '/api/leaves', { ...leave, startDate: '2027-06-08', endDate: '2027-06-08' });
+    await pool.query("UPDATE employees SET is_active = true WHERE id = $1", [ids.leader]);
+    expect(await seen('admin')).toMatchObject([{ kind: 'demande', employee: 'Test equipier' }]);
+    expect(await seen('leader')).toEqual([]);
+  });
+  it('suit les prêts et les demandes administratives jusqu’à l’annulation par les RH', async () => {
+    await pool.query('DELETE FROM notifications');
+    const loan = await ask('equipier', '/api/loans', { kind: 'avance', amount: 100 });
+    const request = await ask('equipier', '/api/requests', { type: 'autre', note: 'Badge' });
+    expect((await seen('admin')).map((n) => n.about).sort()).toEqual(['administrative', 'pret']);
+    expect(await seen('leader')).toEqual([]);
+    await as('admin').post(`/api/loans/${loan}/decision`, { decision: 'approuve', installment: 100, firstMonth: '2027-01' });
+    await as('admin').post(`/api/requests/${request}/decision`, { decision: 'refuse' });
+    expect(await seen('admin')).toEqual([]);
+    expect(await seen('equipier')).toEqual(expect.arrayContaining([
+      { kind: 'decision', about: 'pret', type: 'avance', status: 'approuve' },
+      { kind: 'decision', about: 'administrative', type: 'autre', status: 'refuse' }]));
+    await as('admin').post(`/api/loans/${loan}/cancel`);
+    const loans = (await seen('equipier')).filter((n) => n.about === 'pret');
+    expect(loans).toEqual([{ kind: 'decision', about: 'pret', type: 'avance', status: 'annule' }]);
+  });
+  it('n’avertit pas celui qui agit pour lui-même ou saisit pour un autre', async () => {
+    await pool.query('DELETE FROM notifications');
+    const id = await ask('admin', '/api/leaves', leave);
+    expect((await as('admin').post(`/api/leaves/${id}/decision`, { decision: 'approuve' })).status).toBe(204);
+    await ask('admin', '/api/loans', { kind: 'pret', amount: 100, employeeId: ids.equipier });
+    expect(await seen('admin')).toEqual([]);
+  });
+  it('annonce la fiche de paie, et la retire si la validation est annulée', async () => {
+    await pool.query('DELETE FROM notifications');
+    const url = `/api/payroll/${ids.equipier}/2026-03/validate`;
+    expect((await as('admin').post(url)).status).toBe(204);
+    expect(await seen('equipier')).toEqual([{ kind: 'paie', month: '2026-03' }]);
+    expect((await request(app).delete(url).set('Authorization', `Bearer ${tokens.admin}`)).status).toBe(204);
+    expect(await seen('equipier')).toEqual([]);
+  });
+  it('suit les échéances de l’équipe jusqu’à leur règlement', async () => {
+    const due = async (who: string) => (await inbox(who)).items
+      .filter((n) => n.kind === 'echeance' && n.data.employeeId === ids.equipier).map((n) => [n.data.kind, n.read]);
+    const url = `/api/contracts/employee/${ids.equipier}/departure`;
+    await as('admin').put(url, { date: day(9), reason: 'demission' });
+    for (const who of ['admin', 'leader']) expect(await due(who)).toEqual([['depart', false]]);
+    for (const who of ['chef', 'equipier']) expect(await due(who)).toEqual([]);
+    await as('leader').post('/api/notifications/read', {});
+    // Relire ne recrée pas l'échéance déjà lue.
+    expect(await due('leader')).toEqual([['depart', true]]);
+    await as('admin').put(url, { date: '' });
+    for (const who of ['admin', 'leader']) expect(await due(who)).toEqual([]);
+  });
+  it('chacun ne lit et ne marque que les siennes', async () => {
+    await pool.query('DELETE FROM notifications');
+    expect((await request(app).get('/api/notifications')).status).toBe(401);
+    for (const month of ['2026-04', '2026-05']) await as('admin').post(`/api/payroll/${ids.equipier}/${month}/validate`);
+    const { unread, items } = await inbox('equipier');
+    expect(unread).toBe(2);
+    expect(items[0]).toMatchObject({ read: false, day: now().day, data: { month: '2026-05' } });
+    await as('leader').post('/api/notifications/read', { id: items[0]!.id });
+    await as('leader').post('/api/notifications/read');
+    expect((await inbox('equipier')).unread).toBe(2);
+    expect((await as('equipier').post('/api/notifications/read', { id: items[0]!.id })).status).toBe(204);
+    expect((await inbox('equipier')).items.map((n) => n.read)).toEqual([true, false]);
+    expect((await as('equipier').post('/api/notifications/read')).status).toBe(204);
+    expect((await inbox('equipier')).unread).toBe(0);
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { api } from '../api';
 import Icon from './Icon';
 import { t } from '../i18n';
@@ -45,6 +46,12 @@ export function PageTitle({ title, subtitle, children }: { title: string; subtit
       {children && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>}
     </header>
   );
+}
+
+/** Onglet demandé par l'adresse (`?vue=`) s'il est permis, sinon le premier. */
+export function useStartView<T extends string>(allowed: T[]): T {
+  const asked = useSearchParams()[0].get('vue');
+  return allowed.find((view) => view === asked) ?? allowed[0]!;
 }
 
 export function Segmented<T extends string>({ value, onChange, options }: {

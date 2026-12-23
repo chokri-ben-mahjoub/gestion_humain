@@ -6,6 +6,7 @@ import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { workingDays } from '../days.js';
 import { HttpError } from '../errors.js';
+import { clearNotifications, notifyDecision, notifyRequest } from '../notify.js';
 import { isoDate, month, optionalText, uuid } from '../validation.js';
 
 const createSchema = z.object({
@@ -126,7 +127,10 @@ export function leavesRouter(pool: pg.Pool): Router {
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
         [req.account!.id, data.type, data.startDate, data.endDate, days, data.reason],
       );
-      return { id: rows[0].id as string, days };
+      const id = rows[0].id as string;
+      const { type, startDate, endDate } = data;
+      await notifyRequest(client, 'conge', id, req.account!.id, req.account!.id, { type, startDate, endDate });
+      return { id, days };
     });
     res.status(201).json(created);
   });
@@ -135,26 +139,35 @@ export function leavesRouter(pool: pg.Pool): Router {
     const id = uuid.parse(req.params.id);
     const data = decisionSchema.parse(req.body);
     const { rows } = await pool.query(
-      `SELECT e.id, e.manager_id AS "managerId" FROM leave_requests l
+      `SELECT e.id, e.manager_id AS "managerId", l.type, l.start_date AS "startDate", l.end_date AS "endDate"
+         FROM leave_requests l
          JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`, [id],
     );
     if (!rows[0] || !canDecide(req.account!, rows[0])) throw new HttpError(404, 'Demande introuvable.');
-    const updated = await pool.query(
-      `UPDATE leave_requests SET status = $2, decision_comment = $3, decided_by = $4, decided_at = now()
-        WHERE id = $1 AND status = 'en_attente'`,
-      [id, data.decision, data.comment, req.account!.id],
-    );
-    if (!updated.rowCount) throw new HttpError(409, 'Cette demande a déjà été traitée.');
+    const { id: employeeId, type, startDate, endDate } = rows[0];
+    await transaction(pool, async (client) => {
+      const updated = await client.query(
+        `UPDATE leave_requests SET status = $2, decision_comment = $3, decided_by = $4, decided_at = now()
+          WHERE id = $1 AND status = 'en_attente'`,
+        [id, data.decision, data.comment, req.account!.id],
+      );
+      if (!updated.rowCount) throw new HttpError(409, 'Cette demande a déjà été traitée.');
+      await notifyDecision(client, 'conge', id, employeeId, req.account!.id, data.decision, { type, startDate, endDate });
+    });
     res.status(204).end();
   });
 
   router.post('/:id/cancel', requireAuth(pool), async (req, res) => {
-    const updated = await pool.query(
-      `UPDATE leave_requests SET status = 'annule'
-        WHERE id = $1 AND employee_id = $2 AND status = 'en_attente'`,
-      [uuid.parse(req.params.id), req.account!.id],
-    );
-    if (!updated.rowCount) throw new HttpError(409, 'Seule une demande en attente peut être annulée.');
+    const id = uuid.parse(req.params.id);
+    await transaction(pool, async (client) => {
+      const updated = await client.query(
+        `UPDATE leave_requests SET status = 'annule'
+          WHERE id = $1 AND employee_id = $2 AND status = 'en_attente'`,
+        [id, req.account!.id],
+      );
+      if (!updated.rowCount) throw new HttpError(409, 'Seule une demande en attente peut être annulée.');
+      await clearNotifications(client, `conge:${id}`);
+    });
     res.status(204).end();
   });
 

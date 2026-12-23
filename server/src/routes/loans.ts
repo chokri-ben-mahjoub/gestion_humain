@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
+import { notifyDecision, notifyRequest } from '../notify.js';
 import { month, optionalId, optionalText, uuid } from '../validation.js';
 import { canDecide } from './leaves.js';
 
@@ -25,7 +26,7 @@ const decisionSchema = z.discriminatedUnion('decision', [
 const REPAID = '(SELECT coalesce(sum(r.amount), 0) FROM loan_repayments r WHERE r.loan_id = l.id)';
 
 interface Loan {
-  id: string; employeeId: string; managerId: string | null; status: string; amount: number; repaid: number;
+  id: string; employeeId: string; managerId: string | null; kind: 'avance' | 'pret'; status: string; amount: number; repaid: number;
 }
 
 /** Verrouille la personne, comme la validation d'une fiche de paie, puis lit l'état à jour du prêt. */
@@ -34,7 +35,7 @@ async function lockLoan(client: pg.PoolClient, id: string): Promise<Loan> {
     'SELECT 1 FROM employees WHERE id = (SELECT employee_id FROM loans WHERE id = $1) FOR UPDATE', [id],
   );
   const { rows } = await client.query<Loan>(
-    `SELECT l.id, l.employee_id AS "employeeId", e.manager_id AS "managerId", l.status,
+    `SELECT l.id, l.employee_id AS "employeeId", e.manager_id AS "managerId", l.kind, l.status,
             l.amount::float8 AS amount, ${REPAID}::float8 AS repaid
        FROM loans l JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`, [id],
   );
@@ -80,13 +81,17 @@ export function loansRouter(pool: pg.Pool): Router {
     if (employeeId !== req.account!.id && req.account!.role !== 'admin_rh') throw new HttpError(403, 'Accès non autorisé.');
     const person = await pool.query('SELECT 1 FROM employees WHERE id = $1', [employeeId]);
     if (!person.rowCount) throw new HttpError(404, 'Employé introuvable.');
-    const { rows } = await pool.query(
-      `INSERT INTO loans (employee_id, kind, amount, reason) VALUES ($1, $2, $3, $4)
-       ON CONFLICT DO NOTHING RETURNING id`,
-      [employeeId, d.kind, d.amount, d.reason],
-    );
-    if (!rows[0]) throw new HttpError(409, 'Une demande est déjà en attente.');
-    res.status(201).json({ id: rows[0].id });
+    const id = await transaction(pool, async (client) => {
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO loans (employee_id, kind, amount, reason) VALUES ($1, $2, $3, $4)
+         ON CONFLICT DO NOTHING RETURNING id`,
+        [employeeId, d.kind, d.amount, d.reason],
+      );
+      if (!rows[0]) throw new HttpError(409, 'Une demande est déjà en attente.');
+      await notifyRequest(client, 'pret', rows[0].id, employeeId, req.account!.id, { type: d.kind });
+      return rows[0].id;
+    });
+    res.status(201).json({ id });
   });
 
   router.post('/:id/decision', admin, async (req, res) => {
@@ -105,6 +110,7 @@ export function loansRouter(pool: pg.Pool): Router {
                 decided_by = $6, decided_at = now() WHERE id = $1`,
         [id, d.decision, plan?.installment ?? null, plan?.firstMonth ?? null, d.comment, req.account!.id],
       );
+      await notifyDecision(client, 'pret', id, loan.employeeId, req.account!.id, d.decision, { type: loan.kind });
     });
     res.status(204).end();
   });
@@ -134,6 +140,7 @@ export function loansRouter(pool: pg.Pool): Router {
         throw new HttpError(409, 'Cette demande ne peut plus être annulée.');
       }
       await client.query(`UPDATE loans SET status = 'annule' WHERE id = $1`, [id]);
+      await notifyDecision(client, 'pret', id, loan.employeeId, req.account!.id, 'annule', { type: loan.kind });
     });
     res.status(204).end();
   });

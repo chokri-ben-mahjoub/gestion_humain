@@ -351,4 +351,16 @@ export const ar: Record<string, string> = {
   'Fête de la Femme': 'عيد المرأة',
   'Fête de l’Évacuation': 'عيد الجلاء',
   'Fête de la Révolution': 'عيد الثورة',
+  // Notifications
+  'Notifications': 'الإشعارات',
+  'Notifications ({n} à lire)': 'الإشعارات ({n} غير مقروءة)',
+  'Aucune notification.': 'لا توجد إشعارات.',
+  'Tout marquer comme lu': 'تعليم الكل كمقروء',
+  'Non lue': 'غير مقروء',
+  'Demande de {name}': 'طلب من {name}',
+  'Demande acceptée': 'تم قبول الطلب',
+  'Demande refusée': 'تم رفض الطلب',
+  'Demande annulée par les RH': 'ألغت الموارد البشرية الطلب',
+  'Fiche de paie disponible': 'بطاقة الخلاص متاحة',
+  'Aujourd’hui': 'اليوم',
 };

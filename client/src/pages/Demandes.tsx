@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, download, type AdminRequest, type Employee } from '../api';
 import { useAuth } from '../auth';
 import Icon from '../components/Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, type Tone } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
 import { fullDate, leaveStatuses, requestTypes } from '../format';
 import { t } from '../i18n';
 
@@ -107,7 +107,7 @@ function RequestCard({ request: r, admin }: { request: AdminRequest; admin: bool
 
 export default function Demandes() {
   const isAdmin = useAuth().user!.role === 'admin_rh';
-  const [scope, setScope] = useState<'toutes' | 'miennes'>(isAdmin ? 'toutes' : 'miennes');
+  const [scope, setScope] = useState<'toutes' | 'miennes'>(useStartView(isAdmin ? ['toutes', 'miennes'] : ['miennes']));
   const [creating, setCreating] = useState(false);
   const admin = scope === 'toutes';
   const query = useQuery({ queryKey: ['requests', scope], queryFn: () => api<AdminRequest[]>(`/requests?scope=${scope}`) });

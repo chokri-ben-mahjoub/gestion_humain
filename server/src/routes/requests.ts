@@ -5,6 +5,7 @@ import { requireAuth, type Account } from '../auth.js';
 import { now } from '../clock.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
+import { notifyDecision, notifyRequest } from '../notify.js';
 import { DEFAULT_SETTINGS, loadSettings } from '../payroll/settings.js';
 import { renderDocument, type AdminDocument, type DocumentType } from '../requests/pdf.js';
 import { optionalId, optionalText, uuid } from '../validation.js';
@@ -106,12 +107,16 @@ export function requestsRouter(pool: pg.Pool): Router {
     if (d.type === 'autre' && !d.note) throw new HttpError(400, 'Précisez votre demande.');
     const person = await pool.query('SELECT 1 FROM employees WHERE id = $1', [employeeId]);
     if (!person.rowCount) throw new HttpError(404, 'Employé introuvable.');
-    const { rows } = await pool.query(
-      'INSERT INTO admin_requests (employee_id, type, note) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id',
-      [employeeId, d.type, d.note],
-    );
-    if (!rows[0]) throw new HttpError(409, 'Une demande du même type est déjà en attente.');
-    res.status(201).json({ id: rows[0].id });
+    const id = await transaction(pool, async (client) => {
+      const { rows } = await client.query<{ id: string }>(
+        'INSERT INTO admin_requests (employee_id, type, note) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id',
+        [employeeId, d.type, d.note],
+      );
+      if (!rows[0]) throw new HttpError(409, 'Une demande du même type est déjà en attente.');
+      await notifyRequest(client, 'administrative', rows[0].id, employeeId, req.account!.id, { type: d.type });
+      return rows[0].id;
+    });
+    res.status(201).json({ id });
   });
 
   router.post('/:id/decision', admin, async (req, res) => {
@@ -134,6 +139,7 @@ export function requestsRouter(pool: pg.Pool): Router {
                 document = $5 WHERE id = $1`,
         [id, d.decision, d.comment, req.account!.id, document && JSON.stringify(document)],
       );
+      await notifyDecision(client, 'administrative', id, request.employeeId, req.account!.id, d.decision, { type: request.type });
     });
     res.status(204).end();
   });
@@ -141,12 +147,17 @@ export function requestsRouter(pool: pg.Pool): Router {
   /** La personne retire sa demande en attente ; les RH annulent aussi un document erroné. */
   router.post('/:id/cancel', requireAuth(pool), async (req, res) => {
     const isAdmin = req.account!.role === 'admin_rh';
-    const { rowCount } = await pool.query(
-      `UPDATE admin_requests SET status = 'annule'
-        WHERE id = $1 AND (employee_id = $2 OR $3) AND (status = 'en_attente' OR ($3 AND status = 'approuve'))`,
-      [uuid.parse(req.params.id), req.account!.id, isAdmin],
-    );
-    if (!rowCount) throw new HttpError(409, 'Cette demande ne peut plus être annulée.');
+    const id = uuid.parse(req.params.id);
+    await transaction(pool, async (client) => {
+      const { rows: [request] } = await client.query(
+        `UPDATE admin_requests SET status = 'annule'
+          WHERE id = $1 AND (employee_id = $2 OR $3) AND (status = 'en_attente' OR ($3 AND status = 'approuve'))
+          RETURNING employee_id AS "employeeId", type`,
+        [id, req.account!.id, isAdmin],
+      );
+      if (!request) throw new HttpError(409, 'Cette demande ne peut plus être annulée.');
+      await notifyDecision(client, 'administrative', id, request.employeeId, req.account!.id, 'annule', { type: request.type });
+    });
     res.status(204).end();
   });
 

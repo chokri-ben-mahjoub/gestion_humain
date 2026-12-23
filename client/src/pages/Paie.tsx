@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
 import { monthName, shiftMonth, today } from '../format';
 import { locale, t } from '../i18n';
 
@@ -229,7 +229,8 @@ function MyPayslips() {
 
 export default function Paie() {
   const admin = useAuth().user!.role === 'admin_rh';
-  const [view, setView] = useState<'mois' | 'avances' | 'moi' | 'mesAvances' | 'parametres'>(admin ? 'mois' : 'moi');
+  const [view, setView] = useState<'mois' | 'avances' | 'moi' | 'mesAvances' | 'parametres'>(
+    useStartView(admin ? ['mois', 'avances', 'moi', 'mesAvances'] : ['moi', 'mesAvances']));
   const pending = useLoans('toutes', admin).data?.filter((l) => l.status === 'en_attente').length;
   return (
     <>

@@ -20,6 +20,7 @@ erDiagram
   loans ||--o{ loan_repayments : "remboursé par"
   employees ||--o{ admin_requests : "demande"
   employees ||--o{ payslips : "fiches validées"
+  employees ||--o{ notifications : "reçoit"
 ```
 
 | Table | Contenu principal |
@@ -37,6 +38,7 @@ erDiagram
 | `loans`, `loan_repayments` | avances et prêts, et leurs remboursements (paie ou versement direct) |
 | `admin_requests` | demandes administratives ; contenu figé du document une fois établi |
 | `payslips` | copie figée de chaque fiche validée |
+| `notifications` | ce qui est annoncé à chaque personne, lu ou non |
 
 Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 
@@ -54,6 +56,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Paie | salaires, primes, validation, paramètres | ses fiches validées | ses fiches validées |
 | Avances et prêts (onglet de Paie) | accorder, suivre | les siens | les siens |
 | Demandes administratives | traiter, établir les PDF | les siennes | les siennes |
+| Notifications (cloche) | demandes à traiter, échéances, réponses reçues | congés de son équipe, échéances, réponses reçues | réponses reçues |
 | Mon compte | oui | oui | oui |
 
 ## Règles
@@ -66,6 +69,14 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Aucun e-mail n'est nécessaire.
+
+## Notifications
+
+- Dans l'application seulement, relues chaque minute tant que l'onglet est affiché. Aucun e-mail.
+- Un congé demandé est annoncé au responsable, ou aux RH si personne d'autre ne peut le valider. Les avances, prêts et demandes administratives sont annoncés aux RH.
+- La réponse, la fiche de paie validée et l'annulation par les RH sont annoncées à l'intéressé. Personne n'est averti de sa propre action.
+- Une demande traitée ou annulée disparaît des notifications de ceux qui devaient la traiter ; une fiche dont la validation est annulée, de celles de l'employé.
+- Les échéances suivent celles du tableau de bord : elles apparaissent 30 jours avant et disparaissent une fois réglées.
 
 ## Demandes administratives
 

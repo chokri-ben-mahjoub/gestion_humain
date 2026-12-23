@@ -1,4 +1,4 @@
-import type { AdminRequest, AttendanceStatus, Departure, LeaveStatus, LeaveType, Role } from './api';
+import type { AdminRequest, AttendanceStatus, Deadline, Departure, LeaveStatus, LeaveType, Role } from './api';
 import { serverDay } from './api';
 import { locale, t } from './i18n';
 
@@ -7,6 +7,9 @@ export const contracts = { cdi: t('CDI'), cdd: t('CDD'), stage: t('Stage'), free
 export const departureReasons: Record<Departure['reason'], string> = {
   demission: t('Démission'), licenciement: t('Licenciement'), fin_contrat: t('Fin de contrat'),
   fin_essai: t('Fin de période d’essai'), retraite: t('Retraite'), autre: t('Autre motif'),
+};
+export const deadlineKinds: Record<Deadline['kind'], string> = {
+  depart: t('Départ de l’entreprise'), fin: t('Fin de contrat'), essai: t('Fin de période d’essai'), fin_manquante: t('Date de fin à saisir'),
 };
 export const loanKinds = { avance: t('Avance sur salaire'), pret: t('Prêt') } as const;
 export const requestTypes: Record<AdminRequest['type'], string> = {

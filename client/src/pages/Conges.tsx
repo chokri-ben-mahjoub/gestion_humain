@@ -7,12 +7,12 @@ import Holidays from '../components/Holidays';
 import Icon from '../components/Icon';
 import LeaveCard from '../components/LeaveCard';
 import LeaveForm from '../components/LeaveForm';
-import { Empty, Loaded, PageTitle, Segmented } from '../components/ui';
+import { Empty, Loaded, PageTitle, Segmented, useStartView } from '../components/ui';
 import { t } from '../i18n';
 
 export default function Conges() {
   const lead = useAuth().user!.role !== 'employe';
-  const [scope, setScope] = useState<'equipe' | 'miennes' | 'feries'>(lead ? 'equipe' : 'miennes');
+  const [scope, setScope] = useState<'equipe' | 'miennes' | 'feries'>(useStartView(lead ? ['equipe', 'miennes'] : ['miennes']));
   const [status, setStatus] = useState<'en_attente' | ''>('');
   const [creating, setCreating] = useState(false);
   const query = useQuery({
