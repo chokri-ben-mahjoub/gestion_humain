@@ -747,4 +747,12 @@ export const ar: Record<string, string> = {
   'Pause invalide.': 'الاستراحة غير صالحة.',
   'Tolérance invalide.': 'التسامح غير صالح.',
   'Choisissez au moins un jour travaillé.': 'اختر يوم عمل واحدا على الأقل.',
+  // Réinitialisation des données
+  'Données': 'البيانات', 'Vider toutes les données': 'حذف كل البيانات',
+  'Supprime les employés, départements, congés, présences, pointages, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.':
+    'يحذف الموظفين والأقسام والإجازات والحضور والتسجيلات والأجور والعقود والقروض والطلبات ومصاريف المهام والتقييمات والوثائق والإشعارات والسجل. يبقى حسابك فقط، مع إعدادات الأجور وجهاز البصمة والمواقيت والعطل الرسمية والصلاحيات حسب الدور.',
+  'Toutes les données ont été supprimées.': 'تم حذف كل البيانات.',
+  'Cette action est définitive : les données supprimées ne peuvent pas être récupérées.': 'هذا الإجراء نهائي: لا يمكن استرجاع البيانات المحذوفة.',
+  'Votre mot de passe': 'كلمة المرور الخاصة بك', 'Tapez VIDER pour confirmer.': 'اكتب VIDER للتأكيد.',
+  'Supprimer définitivement': 'حذف نهائي',
 };
