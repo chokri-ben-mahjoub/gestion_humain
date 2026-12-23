@@ -80,6 +80,12 @@ function Form({ initial }: { initial: Draft }) {
           {field('weekendRate', t('Coefficient week-end'))}
           {field('holidayRate', t('Coefficient jour férié (en plus du salaire)'))}
         </div>
+        <label className="flex items-start gap-3 rounded-2xl bg-soft p-3">
+          <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand" checked={draft.overtimeApproval}
+            onChange={(e) => set({ overtimeApproval: e.target.checked })} />
+          <span><span className="font-semibold">{t('Payer seulement les heures supplémentaires validées')}</span>
+            <span className="block text-sm text-muted">{t('Sinon, la paie compte les dépassements relevés par les présences.')}</span></span>
+        </label>
       </section>
 
       <section className="card space-y-3">

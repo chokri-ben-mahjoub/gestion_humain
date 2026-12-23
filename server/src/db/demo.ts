@@ -63,6 +63,15 @@ export async function addDemo(client: pg.PoolClient, adminId: string, passwordHa
       [ids[person], type, day(from), day(to), days, status, 'Raisons personnelles', status === 'approuve' ? adminId : null],
     );
   }
+  // Heures supplémentaires : deux en attente, une acceptée.
+  const overtime: [number, number, number, string][] = [[2, -2, 90, 'en_attente'], [5, -4, 120, 'en_attente'], [3, -9, 60, 'approuve']];
+  for (const [person, offset, minutes, status] of overtime) {
+    await client.query(
+      `INSERT INTO overtime_requests (employee_id, day, minutes, reason, status, decided_by, decided_at)
+       VALUES ($1, $2, $3, 'Livraison urgente', $4, $5, $6)`,
+      [ids[person], day(offset), minutes, status, status === 'approuve' ? adminId : null, status === 'approuve' ? new Date() : null],
+    );
+  }
   for (let offset = -20; offset <= 0; offset++) {
     if (!workingDays(day(offset), day(offset))) continue;
     for (const [i, id] of ids.entries()) {

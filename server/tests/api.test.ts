@@ -258,6 +258,13 @@ describe('calcul de paie', () => {
     expect(slip.counts).toMatchObject({ overtimeHours: 2, weekendHours: 4, absentDays: 1, unpaidDays: 2 });
     expect(slip.earnings.map((l) => l.amount)).toEqual([2200, -100, -200, 44.424, 101.54]);
   });
+  it('ne paie que les heures validées quand la paie le demande', () => {
+    const attendance = [at('2026-06-01', 'present', '08:00', '19:00'), at('2026-06-06', 'present', '08:00', '12:00')];
+    const overtime = [{ day: '2026-06-02', minutes: 90 }, { day: '2026-06-13', minutes: 120 }];
+    const slip = computePayslip(input({ attendance, overtime }), DEFAULT_SETTINGS);
+    expect(slip.counts).toMatchObject({ overtimeHours: 1.5, weekendHours: 2 });
+    expect(computePayslip(input({ attendance, overtime: [] }), DEFAULT_SETTINGS).counts).toMatchObject({ overtimeHours: 0, weekendHours: 0 });
+  });
   it('paie le jour férié et majore les heures travaillées', () => {
     // Lundi 1er travaillé, mardi 2 noté absent, mercredi 3 dans un congé sans solde ; samedi 6 férié et travaillé.
     const slip = computePayslip(input({
@@ -1161,5 +1168,59 @@ describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));
     expect((await as('autre').get('/api/leaves')).status).toBe(403);
+  });
+});
+
+describe('heures supplémentaires', () => {
+  const slip = async () => (await as('admin').get(`/api/payroll/${ids.membre}/2026-03`)).body.payslip;
+  const setApproval = async (overtimeApproval: boolean) => {
+    const settings = (await as('admin').get('/api/payroll/settings')).body;
+    expect((await as('admin').put('/api/payroll/settings', { ...settings, overtimeApproval })).status).toBe(204);
+  };
+
+  it('suit la demande jusqu’à la paie, validée par le responsable', async () => {
+    const declared = await as('membre').post('/api/overtime', { day: '2026-03-10', minutes: 90, reason: 'Livraison' });
+    expect(declared.status).toBe(201);
+    expect((await as('membre').post('/api/overtime', { day: '2026-03-10', minutes: 30 })).status).toBe(409);
+    expect((await as('membre').post('/api/overtime', { day: '2099-01-01', minutes: 30 })).status).toBe(400);
+    expect((await as('membre').get('/api/overtime?scope=equipe&month=2026-03')).status).toBe(403);
+    expect((await as('gerant').post(`/api/overtime/${declared.body.id}/decision`, { decision: 'approuve' })).status).toBe(403);
+    expect((await as('membre').post(`/api/overtime/${declared.body.id}/decision`, { decision: 'approuve' })).status).toBe(403);
+
+    const notified = (await as('chef').get('/api/notifications')).body;
+    expect(JSON.stringify(notified)).toContain('"about":"heures"');
+    const team = (await as('chef').get('/api/overtime?scope=equipe&month=2026-03')).body;
+    expect(team.items).toMatchObject([{ id: declared.body.id, minutes: 90, status: 'en_attente', canDecide: true }]);
+
+    await setApproval(true);
+    expect((await slip()).counts.overtimeHours).toBe(0);
+    expect((await as('chef').post(`/api/overtime/${declared.body.id}/decision`, { decision: 'approuve' })).status).toBe(204);
+    expect((await as('chef').post(`/api/overtime/${declared.body.id}/decision`, { decision: 'refuse' })).status).toBe(409);
+    expect((await slip()).counts.overtimeHours).toBe(1.5);
+    const mine = (await as('membre').get('/api/overtime?month=2026-03')).body;
+    expect(mine).toMatchObject({ approval: true, items: [{ status: 'approuve', canCancel: false }] });
+
+    expect((await as('chef').post(`/api/overtime/${declared.body.id}/cancel`, {})).status).toBe(204);
+    expect((await slip()).counts.overtimeHours).toBe(0);
+    await setApproval(false);
+  });
+
+  it('accepte d’office les heures saisies par le responsable, sauf sur une fiche validée', async () => {
+    const entered = await as('chef').post('/api/overtime', { employeeId: ids.membre, day: '2026-03-11', minutes: 60 });
+    expect(entered.status).toBe(201);
+    const items = (await as('membre').get('/api/overtime?month=2026-03')).body.items;
+    expect(items.find((o: { id: string }) => o.id === entered.body.id)).toMatchObject({ status: 'approuve' });
+    expect((await as('chef').post('/api/overtime', { employeeId: ids.autre, day: '2026-03-11', minutes: 60 })).status).toBe(403);
+    expect((await as('membre').post('/api/overtime', { day: '2026-06-10', minutes: 60 })).status).toBe(409);
+  });
+
+  it('relève les dépassements des présences sans demande', async () => {
+    await pool.query(
+      `INSERT INTO attendance (employee_id, day, status, check_in, check_out) VALUES ($1, '2026-03-12', 'present', '08:00', '19:00')
+       ON CONFLICT (employee_id, day) DO UPDATE SET status = 'present', check_in = '08:00', check_out = '19:00'`, [ids.membre],
+    );
+    const detected = (await as('chef').get('/api/overtime/detected?month=2026-03')).body;
+    expect(detected).toContainEqual({ employeeId: ids.membre, employee: 'Test membre', day: '2026-03-12', kind: 'semaine', minutes: 120 });
+    expect((await as('membre').get('/api/overtime/detected?month=2026-03')).status).toBe(403);
   });
 });

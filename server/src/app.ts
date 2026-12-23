@@ -21,6 +21,7 @@ import { iclockRouter } from './routes/iclock.js';
 import { leavesRouter } from './routes/leaves.js';
 import { loansRouter } from './routes/loans.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { overtimeRouter } from './routes/overtime.js';
 import { payrollRouter } from './routes/payroll.js';
 import { requestsRouter } from './routes/requests.js';
 import { reviewsRouter } from './routes/reviews.js';
@@ -65,6 +66,7 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/dashboard', dashboardRouter(pool));
   app.use('/api/loans', page('paie'), loansRouter(pool));
   app.use('/api/notifications', notificationsRouter(pool));
+  app.use('/api/overtime', page('presences'), overtimeRouter(pool));
   app.use('/api/payroll', page('paie'), payrollRouter(pool));
   app.use('/api/requests', page('demandes'), requestsRouter(pool));
   app.use('/api/reviews', page('evaluations'), reviewsRouter(pool));

@@ -117,6 +117,13 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
       ORDER BY day, created_at`,
     [first, employeeId],
   );
+  // Heures validées du mois, si la paie ne paie qu'elles.
+  const overtime = settings.overtimeApproval ? (await db.query<{ employeeId: string; day: string; minutes: number }>(
+    `SELECT employee_id AS "employeeId", day, minutes FROM overtime_requests
+      WHERE status = 'approuve' AND day >= $1::date AND day < $1::date + interval '1 month'
+        AND ($2::uuid IS NULL OR employee_id = $2)`,
+    [first, employeeId],
+  )).rows : null;
   const of = <T extends { employeeId: string }>(rows: T[], id: string) => rows.filter((r) => r.employeeId === id);
   const today = now().day;
 
@@ -136,6 +143,7 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
         items: [...of(items.rows, id), ...of(leaving, id).flatMap((s) => settlementItems(s, baseSalary ?? 0, settings))],
         loans: of(loans.rows, id), expenses: of(expenses.rows, id),
         holidays: holidays.rows.map((h) => h.day),
+        ...(overtime && { overtime: of(overtime, id) }),
       }, settings),
     };
   });

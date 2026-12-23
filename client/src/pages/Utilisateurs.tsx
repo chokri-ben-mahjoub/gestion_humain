@@ -219,7 +219,7 @@ function ResetData() {
   return (
     <div className="card space-y-4">
       <p className="font-extrabold">{t('Vider toutes les données')}</p>
-      <p className="text-muted">{t('Supprime les employés, départements, congés, présences, pointages, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.')}</p>
+      <p className="text-muted">{t('Supprime les employés, départements, congés, présences, pointages, heures supplémentaires, paie, contrats, prêts, demandes, notes de frais, évaluations, documents, notifications et l’historique. Seul votre compte est gardé, avec les réglages de la paie, de la pointeuse, les horaires, les jours fériés et les accès par rôle.')}</p>
       <Alert tone="good">{reset.isSuccess && t('Toutes les données ont été supprimées.')}</Alert>
       <button type="button" className="btn-danger w-full" onClick={() => { reset.reset(); setOpen(true); }}>
         <Icon name="alert" className="size-4" />{t('Vider toutes les données')}
