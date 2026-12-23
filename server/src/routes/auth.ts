@@ -6,7 +6,9 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { findAccount, requireAuth, type Account } from '../auth.js';
 import { config } from '../config.js';
+import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
+import { record } from '../history.js';
 import { limit } from '../rateLimit.js';
 import { email, newPassword } from '../validation.js';
 
@@ -91,12 +93,16 @@ export function authRouter(pool: pg.Pool): Router {
       throw new HttpError(400, 'Le mot de passe actuel est incorrect.');
     }
     if (data.currentPassword === data.newPassword) throw new HttpError(400, 'Choisissez un mot de passe différent.');
-    await pool.query(
-      `UPDATE employees SET password_hash = $2, password_version = password_version + 1,
-              must_change_password = false WHERE id = $1`,
-      [id, await bcrypt.hash(data.newPassword, 12)],
-    );
-    await pool.query('DELETE FROM refresh_tokens WHERE employee_id = $1', [id]);
+    const hash = await bcrypt.hash(data.newPassword, 12);
+    await transaction(pool, async (client) => {
+      await client.query(
+        `UPDATE employees SET password_hash = $2, password_version = password_version + 1,
+                must_change_password = false WHERE id = $1`,
+        [id, hash],
+      );
+      await client.query('DELETE FROM refresh_tokens WHERE employee_id = $1', [id]);
+      await record(client, id, 'mot_de_passe', id);
+    });
     res.json(await openSession(res, id));
   });
 
