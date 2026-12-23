@@ -28,6 +28,10 @@ Données de démonstration (base vide, en local seulement) : ajouter `DEMO_PASSW
 | API | Render (`render.yaml`) | `DATABASE_URL`, `JWT_SECRET` |
 | Interface | Vercel (dossier `client`) | adresse de l'API dans `client/vercel.json` |
 
+Chaque fusion dans `main` déploie l'API et l'interface. La vérification GitHub (`.github/workflows/verification.yml`) lance les tests et les constructions sur chaque pull request.
+
+Les prévisualisations Vercel utilisent l'API et la base de production.
+
 Les migrations s'appliquent au démarrage de l'API. Premier administrateur : `node scripts/create-admin-cloud.mjs`.
 
 L'offre gratuite de Render met l'API en veille après un moment sans visite : le premier accès peut prendre environ une minute.
