@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api, type Dashboard, type Deadline } from '../api';
-import { useAuth } from '../auth';
+import { useAuth, useOpenPage } from '../auth';
 import Icon, { type IconName } from '../components/Icon';
 import { Avatar, Badge, Empty, Loaded, PageTitle } from '../components/ui';
 import PointageCard from '../components/PointageCard';
@@ -83,6 +83,7 @@ function Deadlines({ list, today }: { list: Deadline[]; today: string }) {
 
 export default function TableauDeBord() {
   const { user } = useAuth();
+  const open = useOpenPage();
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/dashboard') });
   return (
     <>
@@ -92,15 +93,15 @@ export default function TableauDeBord() {
         return (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-              <Figure accent label={t('Effectif')} value={d.headcount} detail={user!.role === 'manager' ? t('dans mon équipe') : t('personnes actives')} icon="users" to="/employes" />
-              <Figure label={t('Présents')} value={d.present} detail={t('dont {n} en retard', { n: d.late })} icon="check" to="/presences" />
-              <Figure label={t('Absents')} value={d.absent + d.onLeave} detail={t('dont {n} en congé', { n: d.onLeave })} icon="alert" to="/presences" />
-              <Figure label={t('Congés en attente')} value={d.pendingLeaves} detail={t('à valider')} icon="leave" to="/conges" />
+              <Figure accent label={t('Effectif')} value={d.headcount} detail={user!.role === 'manager' ? t('dans mon équipe') : t('personnes actives')} icon="users" to={open('employes') ? '/employes' : '/'} />
+              {open('presences') && <Figure label={t('Présents')} value={d.present} detail={t('dont {n} en retard', { n: d.late })} icon="check" to="/presences" />}
+              {open('presences') && <Figure label={t('Absents')} value={d.absent + d.onLeave} detail={t('dont {n} en congé', { n: d.onLeave })} icon="alert" to="/presences" />}
+              {open('conges') && <Figure label={t('Congés en attente')} value={d.pendingLeaves} detail={t('à valider')} icon="leave" to="/conges" />}
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               {!!d.deadlines?.length && <Deadlines list={d.deadlines} today={d.today} />}
-              <Trend data={d.trend} />
-              <PointageCard />
+              {open('presences') && <Trend data={d.trend} />}
+              {open('presences') && <PointageCard />}
               <section className="card">
                 <h2 className="mb-4 text-lg font-extrabold">{t('Effectif par service')}</h2>
                 <ul className="space-y-3">
@@ -112,7 +113,7 @@ export default function TableauDeBord() {
                   ))}
                 </ul>
               </section>
-              <section className="card lg:col-span-2">
+              {(open('conges') || open('planning')) && <section className="card lg:col-span-2">
                 <h2 className="mb-4 text-lg font-extrabold">{t('Congés des 14 prochains jours')}</h2>
                 {d.upcoming.length === 0 ? <Empty>{t('Personne en congé sur cette période.')}</Empty> : (
                   <ul className="grid gap-3 sm:grid-cols-2">
@@ -127,7 +128,7 @@ export default function TableauDeBord() {
                     ))}
                   </ul>
                 )}
-              </section>
+              </section>}
             </div>
           </div>
         );

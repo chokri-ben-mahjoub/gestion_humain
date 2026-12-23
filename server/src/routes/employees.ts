@@ -3,11 +3,12 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { requireAuth, visible, type Account } from '../auth.js';
+import { page, requireAuth, visible, type Account } from '../auth.js';
 import { HttpError } from '../errors.js';
 import { transaction } from '../db/pool.js';
 import { checkContract } from './contracts.js';
-import { contractType, email, isoDate, optionalDate, optionalId, optionalText, personName, uuid } from '../validation.js';
+import { applyRights, checkOwnRights, role } from './users.js';
+import { contractType, email, isoDate, newPassword, optionalDate, optionalId, optionalText, personName, uuid } from '../validation.js';
 
 const schema = z.object({
   firstName: personName,
@@ -17,7 +18,7 @@ const schema = z.object({
   jobTitle: z.string().trim().min(2, 'Poste requis.').max(80),
   departmentId: optionalId,
   managerId: optionalId,
-  role: z.enum(['admin_rh', 'manager', 'employe'], 'Rôle invalide.'),
+  role,
   // Premier contrat, à la création seulement ; la suite passe par /api/contracts.
   contract: contractType.default('cdi'),
   contractEnd: optionalDate,
@@ -85,7 +86,7 @@ function temporaryPassword(): string {
 export function employeesRouter(pool: pg.Pool): Router {
   const router = Router();
 
-  router.get('/', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+  router.get('/', page('employes'), requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
     const query = z.object({
       search: z.string().trim().max(100).default(''),
       department: optionalId,
@@ -214,9 +215,7 @@ export function employeesRouter(pool: pg.Pool): Router {
   router.put('/:id', requireAuth(pool, 'admin_rh'), async (req, res) => {
     const id = uuid.parse(req.params.id);
     const data = schema.parse(req.body);
-    if (id === req.account!.id && (data.role !== 'admin_rh' || !data.isActive)) {
-      throw new HttpError(400, 'Vous ne pouvez pas retirer vos propres droits ni désactiver votre compte.');
-    }
+    checkOwnRights(req.account!.id, id, data);
     await transaction(pool, async (client) => {
       await checkManager(client, data.managerId, id);
       // Corriger la date d'embauche déplace aussi le début du premier contrat.
@@ -234,17 +233,16 @@ export function employeesRouter(pool: pg.Pool): Router {
         [...values(data), id],
       );
       if (!rowCount) throw new HttpError(404, 'Employé introuvable.');
-      if (!data.isActive) await client.query('DELETE FROM refresh_tokens WHERE employee_id = $1', [id]);
-      // Qui devient simple employé n'est plus responsable de personne.
-      if (data.role === 'employe') await client.query('UPDATE employees SET manager_id = NULL WHERE manager_id = $1', [id]);
+      await applyRights(client, id, data);
     }).catch((error) => { throw duplicate(error); });
     res.status(204).end();
   });
 
+  /** Mot de passe provisoire, choisi par l'administrateur ou généré ; la personne devra le remplacer. */
   router.post('/:id/password', requireAuth(pool, 'admin_rh'), async (req, res) => {
     const id = uuid.parse(req.params.id);
     if (id === req.account!.id) throw new HttpError(400, 'Changez votre mot de passe depuis « Mon compte ».');
-    const password = temporaryPassword();
+    const password = z.object({ password: newPassword.optional() }).parse(req.body ?? {}).password ?? temporaryPassword();
     const { rowCount } = await pool.query(
       `UPDATE employees SET password_hash = $2, password_version = password_version + 1,
               must_change_password = true WHERE id = $1`,

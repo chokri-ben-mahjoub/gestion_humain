@@ -25,7 +25,7 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 
 const publicUser = (a: Account) => ({
   id: a.id, firstName: a.firstName, lastName: a.lastName, email: a.email, role: a.role,
-  jobTitle: a.jobTitle, mustChangePassword: a.mustChangePassword,
+  jobTitle: a.jobTitle, mustChangePassword: a.mustChangePassword, closedPages: a.closedPages,
 });
 
 export function authRouter(pool: pg.Pool): Router {

@@ -13,6 +13,7 @@ export async function notifyRequest(
      SELECT r.id, 'demande', $1, $2::jsonb || jsonb_build_object('employee', e.first_name || ' ' || e.last_name)
        FROM employees e
        LEFT JOIN employees m ON $5 AND m.id = e.manager_id AND m.is_active AND m.role <> 'employe'
+            AND NOT EXISTS (SELECT 1 FROM closed_pages c WHERE c.role = m.role AND c.page = 'conges')
        JOIN employees r ON r.is_active AND r.id NOT IN (e.id, $4)
             AND CASE WHEN m.id IS NULL THEN r.role = 'admin_rh' ELSE r.id = m.id END
       WHERE e.id = $3

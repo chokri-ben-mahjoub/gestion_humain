@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type pg from 'pg';
-import { requireAuth, visible } from '../auth.js';
+import { requireAuth, visible, type Page } from '../auth.js';
 import { now } from '../clock.js';
 import { deadlines } from './contracts.js';
 
@@ -63,13 +63,16 @@ export function dashboardRouter(pool: pg.Pool): Router {
       ),
       deadlines(pool, account, today),
     ]);
+    // Rien de ce qui vient d'une page fermée au rôle.
+    const open = (name: Page) => !account.closedPages.includes(name);
     res.json({
       today,
       ...figures.rows[0],
-      pendingLeaves: pending.rows[0].count,
+      ...(!open('presences') && { present: 0, late: 0, absent: 0, onLeave: 0 }),
+      pendingLeaves: open('conges') ? pending.rows[0].count : 0,
       departments: departments.rows,
-      trend: trend.rows,
-      upcoming: away.rows,
+      trend: open('presences') ? trend.rows : [],
+      upcoming: open('conges') || open('planning') ? away.rows : [],
       deadlines: due,
     });
   });

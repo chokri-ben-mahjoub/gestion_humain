@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
-import type { Role, User } from './api';
-import { useAuth } from './auth';
+import type { Page, Role, User } from './api';
+import { useAuth, useOpenPage } from './auth';
 import Icon, { type IconName } from './components/Icon';
 import { Avatar, Modal } from './components/ui';
 import Langue from './components/Langue';
@@ -18,6 +18,7 @@ import Paie from './pages/Paie';
 import Planning from './pages/Planning';
 import Presences from './pages/Presences';
 import TableauDeBord from './pages/TableauDeBord';
+import Utilisateurs from './pages/Utilisateurs';
 import { applyTheme, toggleTheme } from './theme';
 import { t } from './i18n';
 
@@ -34,6 +35,7 @@ const pages: { path: string; label: (role: Role) => string; icon: IconName; role
   { path: '/paie', label: () => t('Paie'), icon: 'money', roles: everyone, element: <Paie /> },
   { path: '/demandes', label: () => t('Demandes'), icon: 'document', roles: everyone, element: <Demandes /> },
   { path: '/evaluations', label: () => t('Évaluations'), icon: 'star', roles: everyone, element: <Evaluations /> },
+  { path: '/utilisateurs', label: () => t('Utilisateurs'), icon: 'lock', roles: ['admin_rh'], element: <Utilisateurs /> },
 ];
 
 function Home() {
@@ -96,9 +98,10 @@ function BottomBar({ pages: all, role }: { pages: typeof pages; role: Role }) {
 
 function Shell({ user }: { user: User }) {
   const { signOut } = useAuth();
+  const open = useOpenPage();
   // Chaque navigation repart de l'onglet demandé, même depuis la page déjà ouverte.
   const { key } = useLocation();
-  const allowed = pages.filter((p) => p.roles.includes(user.role));
+  const allowed = pages.filter((p) => p.roles.includes(user.role) && open(p.path.slice(1) as Page));
   const name = `${user.firstName} ${user.lastName}`;
   return (
     <div className="min-h-screen lg:ps-68">

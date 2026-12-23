@@ -1,8 +1,12 @@
-import type { AdminRequest, AttendanceStatus, Deadline, Departure, Expense, LeaveStatus, LeaveType, Objective, Review, Role } from './api';
+import type { AdminRequest, AttendanceStatus, Deadline, Departure, Expense, LeaveStatus, LeaveType, Objective, Page, Review, Role } from './api';
 import { serverDay } from './api';
 import { locale, t } from './i18n';
 
 export const roles: Record<Role, string> = { admin_rh: t('Administrateur RH'), manager: t('Manager'), employe: t('Employé') };
+export const pageNames: Record<Page, string> = {
+  employes: t('Employés'), conges: t('Congés'), planning: t('Planning'), presences: t('Présences'),
+  paie: t('Paie'), demandes: t('Demandes'), evaluations: t('Évaluations'),
+};
 export const contracts = { cdi: t('CDI'), cdd: t('CDD'), stage: t('Stage'), freelance: t('Freelance') } as const;
 export const departureReasons: Record<Departure['reason'], string> = {
   demission: t('Démission'), licenciement: t('Licenciement'), fin_contrat: t('Fin de contrat'),
