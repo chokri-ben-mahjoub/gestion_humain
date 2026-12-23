@@ -19,6 +19,13 @@ function describe(n: Notification): { icon: IconName; title: string; detail: str
   if (n.kind === 'paie') {
     return { icon: 'money', title: t('Fiche de paie disponible'), detail: monthName(n.data.month), to: '/paie?vue=moi' };
   }
+  if (n.kind === 'evaluation') {
+    const { step, employee } = n.data;
+    if (step === 'terminee') return { icon: 'star', title: t('Évaluation confirmée par {name}', { name: employee }), detail: t('Elle est maintenant définitive.'), to: '/evaluations?vue=equipe' };
+    return step === 'ouverte'
+      ? { icon: 'star', title: t('Votre évaluation est ouverte'), detail: t('Écrivez votre auto-évaluation.'), to: '/evaluations?vue=miennes' }
+      : { icon: 'star', title: t('Votre évaluation est prête'), detail: t('Lisez-la, puis confirmez.'), to: '/evaluations?vue=miennes' };
+  }
   if (n.kind === 'echeance') {
     const { kind, day, employee } = n.data;
     return { icon: 'alert', title: employee, detail: day ? `${deadlineKinds[kind]} · ${fullDate(day)}` : deadlineKinds[kind], to: '/' };

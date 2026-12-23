@@ -774,6 +774,85 @@ describe('notes de frais', () => {
   });
 });
 
+describe('évaluations', () => {
+  const person1 = () => `/api/reviews/employee/${ids.evalue}`;
+  const seen = async (who: string) => (await as(who).get(person1())).body;
+  const open = (who: string, employeeId = ids.evalue) => as(who).post('/api/reviews', { employeeId, kind: 'annuel', day: '2026-12-10' });
+  const announced = async (who: string) => (await as(who).get('/api/notifications')).body.items
+    .filter((n: { kind: string }) => n.kind === 'evaluation').map((n: { data: { step: string } }) => n.data.step);
+  const remove = (who: string, path: string) => request(app).delete(`/api/reviews/${path}`).set('Authorization', `Bearer ${tokens[who]}`);
+  const draft = { day: '2026-12-10', strengths: 'Rigueur', improvements: 'Délais', summary: 'Bonne année', rating: 4 };
+  let id: string;
+
+  it('réserve l’ouverture au responsable et aux RH, jamais pour soi', async () => {
+    // Nouvelle instance : la suite a déjà utilisé les connexions permises par quart d’heure.
+    app = createApp(pool);
+    await create('evaluateur', { role: 'manager' });
+    await create('evalue', { managerId: ids.evaluateur });
+    expect((await open('evalue')).status).toBe(403);
+    expect((await open('chef')).status).toBe(404);
+    for (const who of ['admin', 'evaluateur']) expect((await open(who, ids[who])).status).toBe(404);
+    id = (await open('evaluateur')).body.id;
+    expect((await open('admin')).status).toBe(409);
+    expect(await announced('evalue')).toEqual(['ouverte']);
+    expect((await as('evaluateur').get('/api/reviews/people')).body).toMatchObject([{ id: ids.evalue, status: 'preparation', rating: null }]);
+    expect((await as('evalue').get('/api/reviews/people')).status).toBe(403);
+    expect((await as('chef').get(person1())).status).toBe(404);
+  });
+  it('cache la partie de l’évaluateur jusqu’au partage', async () => {
+    expect((await as('evalue').put(`/api/reviews/${id}/self`, { text: 'Mon bilan' })).status).toBe(204);
+    expect((await as('evaluateur').put(`/api/reviews/${id}/self`, { text: 'x' })).status).toBe(409);
+    for (const who of ['evalue', 'chef']) expect((await as(who).put(`/api/reviews/${id}`, draft)).status).toBeGreaterThanOrEqual(403);
+    expect((await as('evaluateur').put(`/api/reviews/${id}`, draft)).status).toBe(204);
+    expect((await seen('evalue')).reviews[0]).toMatchObject({ selfReview: 'Mon bilan', strengths: null, improvements: null, summary: null, rating: null });
+    for (const who of ['evaluateur', 'admin']) expect((await seen(who)).reviews[0]).toMatchObject({ selfReview: 'Mon bilan', summary: 'Bonne année', rating: 4 });
+    expect((await as('evalue').post(`/api/reviews/${id}/acknowledge`, {})).status).toBe(409);
+  });
+  it('fige au partage, se reprend, puis devient définitive', async () => {
+    const share = (extra: object = {}) => as('evaluateur').put(`/api/reviews/${id}`, { ...draft, ...extra, share: true });
+    expect((await share({ rating: 0 })).status).toBe(400);
+    expect((await share({ summary: ' ' })).status).toBe(400);
+    expect((await share()).status).toBe(204);
+    expect(await announced('evalue')).toEqual(['partagee']);
+    expect((await seen('evalue')).reviews[0]).toMatchObject({ summary: 'Bonne année', rating: 4 });
+    expect((await as('evalue').put(`/api/reviews/${id}/self`, { text: 'trop tard' })).status).toBe(409);
+    expect((await as('evaluateur').put(`/api/reviews/${id}`, draft)).status).toBe(409);
+    expect((await remove('evaluateur', id)).status).toBe(409);
+    expect((await as('evalue').post(`/api/reviews/${id}/reopen`)).status).toBe(403);
+    expect((await as('evaluateur').post(`/api/reviews/${id}/reopen`)).status).toBe(204);
+    expect((await seen('evalue')).reviews[0].summary).toBe(null);
+    expect((await share()).status).toBe(204);
+    expect((await as('evaluateur').post(`/api/reviews/${id}/acknowledge`, {})).status).toBe(409);
+    expect((await as('evalue').post(`/api/reviews/${id}/acknowledge`, { comment: 'Merci' })).status).toBe(204);
+    expect((await seen('evaluateur')).reviews[0]).toMatchObject({ status: 'terminee', employeeComment: 'Merci', completedOn: now().day });
+    expect(await announced('evaluateur')).toEqual(['terminee']);
+    expect(await announced('evalue')).toEqual([]);
+    expect((await as('admin').post(`/api/reviews/${id}/reopen`)).status).toBe(409);
+  });
+  it('supprime une évaluation en préparation avec son annonce, et permet la suivante', async () => {
+    const next = (await open('admin')).body.id;
+    expect(await announced('evalue')).toEqual(['ouverte']);
+    expect((await remove('chef', next)).status).toBe(404);
+    expect((await remove('evaluateur', next)).status).toBe(204);
+    expect(await announced('evalue')).toEqual([]);
+    expect((await seen('evalue')).reviews).toHaveLength(1);
+  });
+  it('réserve les objectifs à l’évaluateur et les montre à la personne', async () => {
+    const add = (who: string) => as(who).post(`/api/reviews/objectives/employee/${ids.evalue}`, { title: 'Former un collègue', dueOn: '2027-06-30' });
+    expect((await add('evalue')).status).toBe(403);
+    expect((await add('chef')).status).toBe(404);
+    const goal = (await add('evaluateur')).body.id;
+    expect((await seen('evalue')).objectives).toEqual([{ id: goal, title: 'Former un collègue', dueOn: '2027-06-30', status: 'en_cours' }]);
+    expect((await as('chef').put(`/api/reviews/objectives/${goal}`, { status: 'atteint' })).status).toBe(404);
+    expect((await as('evalue').put(`/api/reviews/objectives/${goal}`, { status: 'atteint' })).status).toBe(403);
+    expect((await as('evaluateur').put(`/api/reviews/objectives/${goal}`, { status: 'fini' })).status).toBe(400);
+    expect((await as('evaluateur').put(`/api/reviews/objectives/${goal}`, { status: 'atteint' })).status).toBe(204);
+    expect((await seen('evalue')).objectives[0].status).toBe('atteint');
+    expect((await remove('chef', `objectives/${goal}`)).status).toBe(404);
+    expect((await remove('admin', `objectives/${goal}`)).status).toBe(204);
+  });
+});
+
 describe('désactivation', () => {
   it('coupe l’accès', async () => {
     await as('admin').put(`/api/employees/${ids.autre}`, person('autre@test.fr', { isActive: false }));

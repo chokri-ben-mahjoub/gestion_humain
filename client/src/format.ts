@@ -1,4 +1,4 @@
-import type { AdminRequest, AttendanceStatus, Deadline, Departure, Expense, LeaveStatus, LeaveType, Role } from './api';
+import type { AdminRequest, AttendanceStatus, Deadline, Departure, Expense, LeaveStatus, LeaveType, Objective, Review, Role } from './api';
 import { serverDay } from './api';
 import { locale, t } from './i18n';
 
@@ -14,6 +14,18 @@ export const deadlineKinds: Record<Deadline['kind'], string> = {
 export const loanKinds = { avance: t('Avance sur salaire'), pret: t('Prêt') } as const;
 export const expenseCategories: Record<Expense['category'], string> = {
   transport: t('Transport'), repas: t('Repas'), hebergement: t('Hébergement'), fournitures: t('Fournitures'), autre: t('Autre dépense'),
+};
+export const reviewKinds: Record<Review['kind'], string> = {
+  annuel: t('Entretien annuel'), essai: t('Fin de période d’essai'), suivi: t('Point de suivi'),
+};
+export const reviewStatuses: Record<Review['status'], string> = {
+  preparation: t('En préparation'), partagee: t('À confirmer'), terminee: t('Évaluation terminée'),
+};
+export const ratings: Record<number, string> = {
+  1: t('Insuffisant'), 2: t('À améliorer'), 3: t('Conforme aux attentes'), 4: t('Très bien'), 5: t('Remarquable'),
+};
+export const objectiveStatuses: Record<Objective['status'], string> = {
+  en_cours: t('En cours'), atteint: t('Atteint'), partiel: t('Partiellement atteint'), non_atteint: t('Non atteint'),
 };
 export const requestTypes: Record<AdminRequest['type'], string> = {
   attestation_travail: t('Attestation de travail'), attestation_salaire: t('Attestation de salaire'),
