@@ -30,6 +30,8 @@ Données de démonstration (base vide, en local seulement) : ajouter `DEMO_PASSW
 
 Chaque fusion dans `main` déploie l'API et l'interface. La vérification GitHub (`.github/workflows/verification.yml`) lance les tests et les constructions sur chaque pull request.
 
+Après un déploiement, l'application déjà ouverte propose de se mettre à jour (`client/src/components/MiseAJour.tsx`).
+
 Les prévisualisations Vercel utilisent l'API et la base de production.
 
 Les migrations s'appliquent au démarrage de l'API. Premier administrateur : `node scripts/create-admin-cloud.mjs`.
