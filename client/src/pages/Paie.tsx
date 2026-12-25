@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import Cnss from '../components/Cnss';
 import ExportButton from '../components/ExportButton';
 import Expenses, { useExpenses } from '../components/Expenses';
+import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
@@ -111,10 +112,10 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
               <PdfButton employeeId={row.employeeId} month={month} label={t('Télécharger le PDF')} />
               {validated ? (
                 <button type="button" className="btn-danger" disabled={action.isPending}
-                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'DELETE' })}>{t('Annuler la validation')}</button>
+                  onClick={() => ask({ title: t('Annuler la validation ?'), detail: t('{name}, {month} : la fiche redevient un brouillon et n’est plus visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Annuler la validation'), run: () => action.mutate({ path: `${base}/validate`, method: 'DELETE' }) })}>{t('Annuler la validation')}</button>
               ) : (
                 <button type="button" className="btn-primary flex-1" disabled={action.isPending || month > today().slice(0, 7)}
-                  onClick={() => action.mutate({ path: `${base}/validate`, method: 'POST' })}>{t('Valider la fiche')}</button>
+                  onClick={() => ask({ safe: true, title: t('Valider la fiche de paie ?'), detail: t('{name}, {month} : les montants seront figés et la fiche visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Valider la fiche'), run: () => action.mutate({ path: `${base}/validate`, method: 'POST' }) })}>{t('Valider la fiche')}</button>
               )}
             </div>
           )}
@@ -142,7 +143,7 @@ function ItemsEditor({ items, month, employeeId, validated, action }: {
             {item.amount}
             {!(validated && item.month) && (
               <button type="button" className="btn-ghost !min-h-9 !px-2" aria-label={t('Supprimer {name}', { name: item.label })}
-                onClick={() => action.mutate({ path: `/payroll/items/${item.id}`, method: 'DELETE' })}>
+                onClick={() => ask({ title: t('Supprimer {name} ?', { name: item.label }), detail: item.month ? undefined : t('Cette ligne revient chaque mois : elle disparaîtra de toutes les fiches non validées.'), action: t('Supprimer'), run: () => action.mutate({ path: `/payroll/items/${item.id}`, method: 'DELETE' }) })}>
                 <Icon name="close" className="size-4" />
               </button>
             )}

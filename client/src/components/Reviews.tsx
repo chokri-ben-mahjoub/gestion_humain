@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Objective, type PersonReviews, type Review } from '../api';
 import { fullDate, objectiveStatuses, ratings, reviewKinds, reviewStatuses, shortDate, today } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Badge, Empty, Loaded, type Tone } from './ui';
 
@@ -38,7 +39,6 @@ function Area({ name, label, value, rows = 3 }: { name: string; label: string; v
 /** Partie de l'évaluateur : enregistrée autant de fois que voulu, puis partagée. */
 function ReviewerForm({ review: r }: { review: Review }) {
   const send = useSend();
-  const [confirming, setConfirming] = useState(false);
   return (
     <form className="space-y-4" onSubmit={(e) => {
       e.preventDefault();
@@ -65,9 +65,9 @@ function ReviewerForm({ review: r }: { review: Review }) {
       <div className="flex flex-wrap gap-2">
         <button className="btn-ghost flex-1" disabled={send.isPending}>{t('Enregistrer')}</button>
         <button className="btn-primary flex-1" value="partager" disabled={send.isPending}>{t('Partager')}</button>
-        <button type="button" className="btn-danger" disabled={send.isPending} onBlur={() => setConfirming(false)}
-          onClick={() => (confirming ? send.mutate({ path: `/${r.id}`, method: 'DELETE' }) : setConfirming(true))}>
-          {confirming ? t('Confirmer') : t('Supprimer')}
+        <button type="button" className="btn-danger" disabled={send.isPending}
+          onClick={() => ask({ title: t('Supprimer cette évaluation ?'), detail: t('Tout ce qui a été saisi sera perdu, y compris l’auto-évaluation.'), action: t('Supprimer'), run: () => send.mutate({ path: `/${r.id}`, method: 'DELETE' }) })}>
+          {t('Supprimer')}
         </button>
       </div>
     </form>
@@ -150,7 +150,7 @@ function Objectives({ employeeId, list, canReview }: { employeeId: string; list:
                     {Object.entries(objectiveStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
                   <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Supprimer {name}', { name: o.title })} disabled={send.isPending}
-                    onClick={() => send.mutate({ path: `/objectives/${o.id}`, method: 'DELETE' })}><Icon name="close" className="size-4" /></button>
+                    onClick={() => ask({ title: t('Supprimer cet objectif ?'), detail: o.title, action: t('Supprimer'), run: () => send.mutate({ path: `/objectives/${o.id}`, method: 'DELETE' }) })}><Icon name="close" className="size-4" /></button>
                 </span>
               ) : <Badge tone={objectiveTone[o.status]}>{objectiveStatuses[o.status]}</Badge>}
             </li>

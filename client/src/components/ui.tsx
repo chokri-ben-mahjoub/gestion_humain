@@ -43,7 +43,10 @@ export function PageTitle({ title, subtitle, children }: { title: string; subtit
         <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-muted first-letter:uppercase">{subtitle}</p>}
       </div>
-      {children && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>}
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+        <button type="button" className="btn-ghost hidden! !px-3 lg:inline-flex! print:hidden!" title={t('Imprimer')} aria-label={t('Imprimer')} onClick={() => print()}><Icon name="print" /></button>
+        {children}
+      </div>
     </header>
   );
 }

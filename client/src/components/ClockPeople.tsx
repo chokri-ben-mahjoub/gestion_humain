@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type ClockPerson, type Shift, type UnknownPin } from '../api';
 import { fullDate, today } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Check } from './Timeclock';
 import { Alert, Avatar, Badge, Loaded, Modal } from './ui';
@@ -51,7 +52,7 @@ function Person({ person: p, shifts, onClose }: { person: ClockPerson; shifts: S
               {p.shifts.map((s) => (
                 <li key={s.startDate} className="flex items-center justify-between gap-3 py-2">
                   <span>{t('{shift}, à partir du {date}', { shift: shifts.find((x) => x.id === s.shiftId)?.name ?? '—', date: fullDate(s.startDate) })}</span>
-                  <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={remove.isPending} aria-label={t('Retirer {name}', { name: fullDate(s.startDate) })} onClick={() => remove.mutate(s.startDate)}><Icon name="close" className="size-4" /></button>
+                  <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={remove.isPending} aria-label={t('Retirer {name}', { name: fullDate(s.startDate) })} onClick={() => ask({ title: t('Retirer cet horaire ?'), detail: t('Les présences seront recalculées depuis le {date}.', { date: fullDate(s.startDate) }), action: t('Retirer'), run: () => remove.mutate(s.startDate) })}><Icon name="close" className="size-4" /></button>
                 </li>
               ))}
             </ul>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Contract, type ContractType, type Departure } from '../api';
 import { contracts as types, departureReasons, fullDate, today } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Badge, Loaded } from './ui';
 
@@ -37,7 +38,6 @@ const dates = (c: Contract) => (c.endDate
 export default function Contracts({ employeeId, editable = false }: { employeeId: string; editable?: boolean }) {
   const queryClient = useQueryClient();
   const [edited, setEdited] = useState<Contract | 'nouveau' | 'depart' | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['contracts', employeeId],
     queryFn: () => api<{ contracts: Contract[]; departure: Departure | null }>(`/contracts/employee/${employeeId}`),
@@ -71,9 +71,9 @@ export default function Contracts({ employeeId, editable = false }: { employeeId
                   <div className="flex shrink-0 gap-2">
                     <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Modifier le contrat')} onClick={() => open(c)}><Icon name="edit" className="size-4" /></button>
                     {contracts.length > 1 && (
-                      <button type="button" className="btn-danger !min-h-10" disabled={save.isPending} onBlur={() => setConfirming(null)}
-                        onClick={() => (confirming === c.id ? save.mutate({ path: c.id, method: 'DELETE' }) : setConfirming(c.id))}>
-                        {confirming === c.id ? t('Confirmer') : t('Supprimer')}
+                      <button type="button" className="btn-danger !min-h-10" disabled={save.isPending}
+                        onClick={() => ask({ title: t('Supprimer ce contrat ?'), detail: `${types[c.type]} — ${dates(c)}`, action: t('Supprimer'), run: () => save.mutate({ path: c.id, method: 'DELETE' }) })}>
+                        {t('Supprimer')}
                       </button>
                     )}
                   </div>
@@ -134,7 +134,7 @@ export default function Contracts({ employeeId, editable = false }: { employeeId
                 <button type="button" className="btn-ghost flex-1" onClick={() => open(null)}>{t('Annuler')}</button>
                 {departure && (
                   <button type="button" className="btn-danger" disabled={save.isPending}
-                    onClick={() => save.mutate({ path: `employee/${employeeId}/departure`, body: { date: '' }, method: 'PUT' })}>{t('Retirer le départ')}</button>
+                    onClick={() => ask({ title: t('Retirer le départ ?'), detail: t('La paie de cette personne reprendra et son solde de tout compte sera effacé.'), action: t('Retirer'), run: () => save.mutate({ path: `employee/${employeeId}/departure`, body: { date: '' }, method: 'PUT' }) })}>{t('Retirer le départ')}</button>
                 )}
                 <button className="btn-primary flex-1" disabled={save.isPending}>{t('Enregistrer')}</button>
               </div>

@@ -4,6 +4,7 @@ import { api, type DayKind, type DetectedOvertime, type Employee, type Overtime 
 import { useAuth } from '../auth';
 import { duration, leaveStatuses, monthName, shiftMonth, today, weekDate } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, type Tone } from './ui';
 
@@ -96,13 +97,16 @@ function OvertimeRow({ item: o, team }: { item: Item; team: boolean }) {
           {o.canDecide && (
             <>
               <button type="button" className="btn-danger flex-1" disabled={act.isPending}
-                onClick={() => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
+                onClick={() => ask({ title: t('Refuser cette demande ?'), detail: `${`${o.employee} · ${weekDate(o.day)} · ${duration(o.minutes)}`} — ${t('La décision est définitive et ne pourra pas être modifiée.')}`, action: t('Refuser'), run: () => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } }) })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
               <button type="button" className="btn-primary flex-1" disabled={act.isPending}
                 onClick={() => act.mutate({ path: 'decision', body: { decision: 'approuve', comment } })}><Icon name="check" className="size-4" />{t('Valider')}</button>
             </>
           )}
           {o.canCancel && (
-            <button type="button" className="btn-ghost" disabled={act.isPending} onClick={() => act.mutate({ path: 'cancel', body: {} })}>
+            <button type="button" className="btn-ghost" disabled={act.isPending}
+              onClick={() => (o.status === 'approuve'
+                ? ask({ title: t('Annuler cet accord ?'), detail: t('La demande sera marquée comme annulée.'), action: t('Annuler l’accord'), run: () => act.mutate({ path: 'cancel', body: {} }) })
+                : ask({ title: t('Annuler cette demande ?'), detail: t('Pour la reprendre, il faudra en créer une nouvelle.'), action: t('Annuler la demande'), run: () => act.mutate({ path: 'cancel', body: {} }) }))}>
               {o.status === 'approuve' ? t('Annuler l’accord') : t('Annuler la demande')}
             </button>
           )}

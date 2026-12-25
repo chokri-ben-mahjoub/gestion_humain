@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, type ClockConnection, type ClockDevice, type ClockModel, type Timeclock } from '../api';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Badge, Empty, Modal } from './ui';
 
@@ -134,7 +135,8 @@ function Device({ device: d, data, onEdit, openImport }: { device: ClockDevice; 
   // Sans nouvelles depuis trois lectures manquées, ou une heure.
   const silent = d.seenSecondsAgo !== null && d.seenSecondsAgo > Math.max(3600, d.syncMinutes * 180);
   const replace = (action: () => void) => {
-    if (!d.hasKey || confirm(t('La clé actuelle cessera de fonctionner. Continuer ?'))) action();
+    if (!d.hasKey) action();
+    else ask({ title: t('Remplacer la clé ?'), detail: t('La clé actuelle cessera de fonctionner.'), action: t('Remplacer'), run: action });
   };
   return (
     <li className="card space-y-3">
@@ -149,7 +151,7 @@ function Device({ device: d, data, onEdit, openImport }: { device: ClockDevice; 
               : <Badge tone={silent ? 'warn' : 'good'}>{t('Vue {when}', { when: ago(d.seenSecondsAgo) })}</Badge>}
         <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Modifier {name}', { name: d.name })} onClick={onEdit}><Icon name="edit" className="size-4" /></button>
         <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={busy} aria-label={t('Retirer {name}', { name: d.name })}
-          onClick={() => { if (confirm(t('Retirer cet appareil ? Les pointages déjà reçus sont gardés.'))) remove.mutate(); }}><Icon name="close" className="size-4" /></button>
+          onClick={() => ask({ title: t('Retirer {name} ?', { name: d.name }), detail: t('Les pointages déjà reçus sont gardés.'), action: t('Retirer'), run: () => remove.mutate() })}><Icon name="close" className="size-4" /></button>
       </div>
       {d.lastPunchAt && <p className="text-sm">{t('Dernier pointage reçu :')} <bdi>{d.lastPunchAt}</bdi></p>}
       <Alert>{error?.message ?? (d.isActive && !test.isSuccess && !sync.isSuccess && d.lastError ? t(d.lastError) : null)}</Alert>

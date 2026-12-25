@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type AttendanceStatus, type DayPerson, type Entry } from '../api';
 import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
+import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import MonthHours from '../components/MonthHours';
 import Overtime from '../components/Overtime';
@@ -55,7 +56,7 @@ function EntryForm({ person, automatic, onClose }: { person: DayPerson; automati
         <label className="block"><span className="label">{t('Note')}</span><input className="input" name="note" maxLength={300} defaultValue={person.note ?? ''} /></label>
         <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
         {automatic && person.status && (person.source === 'manuel' ? (
-          <button type="button" className="btn-ghost w-full" disabled={reset.isPending} onClick={() => reset.mutate()}>{t('Revenir au calcul d’après les pointages')}</button>
+          <button type="button" className="btn-ghost w-full" disabled={reset.isPending} onClick={() => ask({ title: t('Revenir au calcul automatique ?'), detail: t('La saisie à la main de cette journée sera effacée.'), action: t('Effacer la saisie'), run: () => reset.mutate() })}>{t('Revenir au calcul d’après les pointages')}</button>
         ) : <p className="text-sm text-muted">{t('Une saisie à la main remplace le calcul automatique de cette journée.')}</p>)}
       </form>
     </Modal>

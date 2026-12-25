@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Shift } from '../api';
 import { today, weekName } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Check } from './Timeclock';
 import { Alert, Badge, Modal } from './ui';
@@ -72,7 +73,7 @@ export default function ClockShifts({ shifts, automatic }: { shifts: Shift[]; au
             {isNight(s) && <Badge tone="info">{t('Nuit')}</Badge>}
             {s.isDefault && <Badge tone="good">{t('Par défaut')}</Badge>}
             <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Modifier {name}', { name: s.name })} onClick={() => setEdited(s)}><Icon name="edit" className="size-4" /></button>
-            {!s.isDefault && <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={remove.isPending} aria-label={t('Retirer {name}', { name: s.name })} onClick={() => remove.mutate(s.id)}><Icon name="close" className="size-4" /></button>}
+            {!s.isDefault && <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={remove.isPending} aria-label={t('Retirer {name}', { name: s.name })} onClick={() => ask({ title: t('Supprimer {name} ?', { name: s.name }), detail: t('Cette action est définitive.'), action: t('Supprimer'), run: () => remove.mutate(s.id) })}><Icon name="close" className="size-4" /></button>}
           </li>
         ))}
       </ul>

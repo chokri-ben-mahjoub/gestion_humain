@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { ask } from './Confirmation';
 import { Alert, Avatar, usePhotos } from './ui';
 import { t } from '../i18n';
 
@@ -36,7 +37,7 @@ export default function PhotoPicker({ id, name }: { id: string; name: string }) 
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={save.isPending}
               onChange={(e) => { const file = e.target.files?.[0]; if (file) save.mutate(file); e.target.value = ''; }} />
           </label>
-          {has && <button type="button" className="cursor-pointer text-sm font-semibold text-muted underline" onClick={() => save.mutate(null)}>{t('Retirer la photo')}</button>}
+          {has && <button type="button" className="cursor-pointer text-sm font-semibold text-muted underline" onClick={() => ask({ title: t('Retirer la photo ?'), detail: name, action: t('Retirer'), run: () => save.mutate(null) })}>{t('Retirer la photo')}</button>}
         </div>
       </div>
       <Alert>{save.error?.message}</Alert>
