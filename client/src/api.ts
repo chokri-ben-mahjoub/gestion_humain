@@ -54,6 +54,7 @@ export interface Leave {
 }
 export interface Holiday { day: string; name: string }
 export interface Balance { allowance: number; taken: number; pending: number; remaining: number }
+export interface TeamBalance extends Balance { employeeId: string; matricule: string; employee: string; department: string | null }
 export type AttendanceStatus = 'present' | 'retard' | 'teletravail' | 'absent';
 export interface Entry {
   day: string; status: AttendanceStatus | null; checkIn: string | null; checkOut: string | null; note: string | null;
