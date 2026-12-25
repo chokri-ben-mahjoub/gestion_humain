@@ -5,7 +5,7 @@ import { api, type Notification } from '../api';
 import { deadlineKinds, duration, expenseCategories, fullDate, leaveTypes, loanKinds, money, monthName, period, requestTypes, shortDate, today } from '../format';
 import { t } from '../i18n';
 import Icon, { type IconName } from './Icon';
-import { Alert, Empty, Loaded, Modal } from './ui';
+import { Alert, Empty, Loaded, Panel } from './ui';
 
 const pages = {
   conge: { icon: 'leave', demande: '/conges?vue=equipe', decision: '/conges?vue=miennes' },
@@ -75,7 +75,7 @@ export default function Notifications({ className }: { className: string }) {
         )}
       </button>
       {open && (
-        <Modal title={t('Notifications')} onClose={() => setOpen(false)}>
+        <Panel size="moyen" title={t('Notifications')} onClose={() => setOpen(false)}>
           <Alert>{read.error?.message}</Alert>
           <Loaded query={query}>{({ items }) => items.length === 0 ? <Empty>{t('Aucune notification.')}</Empty> : (
             <>
@@ -105,7 +105,7 @@ export default function Notifications({ className }: { className: string }) {
               </ul>
             </>
           )}</Loaded>
-        </Modal>
+        </Panel>
       )}
     </>
   );

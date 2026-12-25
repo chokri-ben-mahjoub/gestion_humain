@@ -4,7 +4,7 @@ import { api, download, type AdminRequest, type Employee } from '../api';
 import { useAuth } from '../auth';
 import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
 import { fullDate, leaveStatuses, requestTypes } from '../format';
 import { t } from '../i18n';
 
@@ -20,7 +20,7 @@ function RequestForm({ admin, onClose }: { admin: boolean; onClose: () => void }
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['requests'] }); onClose(); },
   });
   return (
-    <Modal title={t('Nouvelle demande administrative')} onClose={onClose}>
+    <Panel title={t('Nouvelle demande administrative')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
         e.preventDefault();
         create.mutate(Object.fromEntries(new FormData(e.currentTarget)));
@@ -45,7 +45,7 @@ function RequestForm({ admin, onClose }: { admin: boolean; onClose: () => void }
         {type === 'certificat_travail' && <p className="text-sm text-muted">{t('Le certificat de travail se délivre après le départ de l’entreprise.')}</p>}
         <button className="btn-primary w-full" disabled={create.isPending}>{t('Envoyer la demande')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

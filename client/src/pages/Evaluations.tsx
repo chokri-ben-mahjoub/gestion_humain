@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, type ReviewedPerson } from '../api';
 import { useAuth } from '../auth';
 import Reviews, { lastReview, reviewTone } from '../components/Reviews';
-import { Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
+import { Avatar, Badge, Empty, Loaded, Panel, PageTitle, Segmented, useStartView } from '../components/ui';
 import { reviewStatuses } from '../format';
 import { t } from '../i18n';
 
@@ -31,7 +31,7 @@ function Team() {
           ))}
         </ul>
       )}</Loaded>
-      {open && <Modal title={open.name} onClose={() => setOpen(null)}><Reviews employeeId={open.id} /></Modal>}
+      {open && <Panel size="large" title={open.name} onClose={() => setOpen(null)}><Reviews employeeId={open.id} /></Panel>}
     </>
   );
 }

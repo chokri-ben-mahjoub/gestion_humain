@@ -5,7 +5,7 @@ import { expenseCategories, fullDate, leaveStatuses, money, monthName, today } f
 import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, type Tone } from './ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, type Tone } from './ui';
 
 const MAX_SIZE = 2 * 1024 * 1024;
 /** Assez grand pour lire un reçu, assez léger pour la base. */
@@ -53,7 +53,7 @@ function ExpenseForm({ admin, onClose }: { admin: boolean; onClose: () => void }
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['payroll'] }); onClose(); },
   });
   return (
-    <Modal title={t('Nouvelle note de frais')} onClose={onClose}>
+    <Panel title={t('Nouvelle note de frais')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate(new FormData(e.currentTarget)); }}>
         <Alert>{create.error?.message}</Alert>
         {admin && (
@@ -85,7 +85,7 @@ function ExpenseForm({ admin, onClose }: { admin: boolean; onClose: () => void }
         </label>
         <button className="btn-primary w-full" disabled={create.isPending}>{create.isPending ? t('Envoi…') : t('Envoyer la demande')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

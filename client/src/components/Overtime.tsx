@@ -6,7 +6,7 @@ import { duration, leaveStatuses, monthName, shiftMonth, today, weekDate } from 
 import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, type Tone } from './ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, type Tone } from './ui';
 
 const tone: Record<Item['status'], Tone> = { en_attente: 'warn', approuve: 'good', refuse: 'bad', annule: 'neutral' };
 const kinds: Record<DayKind, string> = { semaine: t('En semaine'), weekend: t('Week-end'), ferie: t('Jour férié') };
@@ -30,7 +30,7 @@ function OvertimeForm({ lead, draft, onClose }: { lead: boolean; draft: Draft | 
   };
   const initial = draft?.minutes ?? 60;
   return (
-    <Modal title={t('Déclarer des heures supplémentaires')} onClose={onClose}>
+    <Panel title={t('Déclarer des heures supplémentaires')} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit}>
         <Alert>{create.error?.message}</Alert>
         {lead && (
@@ -60,7 +60,7 @@ function OvertimeForm({ lead, draft, onClose }: { lead: boolean; draft: Draft | 
         </label>
         <button className="btn-primary w-full" disabled={create.isPending}>{employeeId ? t('Enregistrer') : t('Envoyer la demande')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

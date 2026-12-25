@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-route
 import type { Page, Role, User } from './api';
 import { useAuth, useOpenPage } from './auth';
 import Icon, { type IconName } from './components/Icon';
-import { Avatar, Modal } from './components/ui';
+import { Avatar, Panel } from './components/ui';
 import Langue from './components/Langue';
 import Notifications from './components/Notifications';
 import { roles } from './format';
@@ -80,7 +80,7 @@ function BottomBar({ pages: all, role }: { pages: typeof pages; role: Role }) {
         </button>
       )}
       {open && (
-        <Modal title={t('Autres pages')} onClose={() => setOpen(false)}>
+        <Panel title={t('Autres pages')} onClose={() => setOpen(false)}>
           <ul className="space-y-2">
             {rest.map((p) => (
               <li key={p.path}>
@@ -90,7 +90,7 @@ function BottomBar({ pages: all, role }: { pages: typeof pages; role: Role }) {
               </li>
             ))}
           </ul>
-        </Modal>
+        </Panel>
       )}
     </nav>
   );

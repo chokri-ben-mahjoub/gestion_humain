@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Check } from './Timeclock';
-import { Alert, Badge, Modal } from './ui';
+import { Alert, Badge, Panel } from './ui';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 export const isNight = (s: Pick<Shift, 'start' | 'end'>) => s.end <= s.start;
@@ -22,7 +22,7 @@ function Form({ shift, onClose }: { shift: Shift | null; onClose: () => void }) 
     onSuccess: () => { void queryClient.invalidateQueries(); onClose(); },
   });
   return (
-    <Modal title={shift ? shift.name : t('Ajouter un horaire')} onClose={onClose}>
+    <Panel size="moyen" title={shift ? shift.name : t('Ajouter un horaire')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <label className="block"><span className="label">{t('Nom de l’horaire')}</span>
           <input className="input" required minLength={2} maxLength={60} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
@@ -48,7 +48,7 @@ function Form({ shift, onClose }: { shift: Shift | null; onClose: () => void }) 
         <Alert>{save.error?.message}</Alert>
         <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

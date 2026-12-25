@@ -93,18 +93,23 @@ export function Loaded<T>({ query, children }: {
   return <div className="h-40 animate-pulse rounded-3xl bg-soft" aria-label={t('Chargement')} />;
 }
 
-/** Fenêtre modale native : feuille en bas sur téléphone, centrée sur ordinateur. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Largeur du panneau selon son contenu : formulaire court, liste ou réglages, fiche complète. */
+const widths = { petit: 'sm:max-w-md', moyen: 'sm:max-w-xl', large: 'sm:max-w-3xl' };
+
+/** Panneau latéral : à droite (à gauche en arabe), sur tout l'écran d'un téléphone. */
+export function Panel({ title, onClose, size = 'petit', children }: {
+  title: string; onClose: () => void; size?: keyof typeof widths; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className="rise m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-surface p-5 text-ink backdrop:bg-black/50 sm:m-auto sm:max-w-xl sm:rounded-3xl sm:p-7">
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="text-xl font-extrabold">{title}</h2>
-        <button type="button" onClick={onClose} className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Fermer')}><Icon name="close" /></button>
+      className={`panel m-0 ms-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:rounded-s-3xl ${widths[size]}`}>
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 sm:px-7">
+        <h2 className="min-w-0 text-xl font-extrabold break-words">{title}</h2>
+        <button type="button" onClick={onClose} className="btn-ghost shrink-0 !min-h-10 !px-2.5" aria-label={t('Fermer')}><Icon name="close" /></button>
       </div>
-      {children}
+      <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7">{children}</div>
     </dialog>
   );
 }

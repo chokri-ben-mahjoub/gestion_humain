@@ -9,7 +9,7 @@ import MonthHours from '../components/MonthHours';
 import Overtime from '../components/Overtime';
 import PointageCard from '../components/PointageCard';
 import Timeclock from '../components/Timeclock';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
 import { attendanceStatuses, duration, leaveTypes, monthName, shiftMonth, today, weekDate } from '../format';
 import { t } from '../i18n';
 
@@ -40,7 +40,7 @@ function EntryForm({ person, automatic, onClose }: { person: DayPerson; automati
     save.mutate({ ...Object.fromEntries(new FormData(e.currentTarget)), employeeId: person.employeeId, day: person.day });
   };
   return (
-    <Modal title={person.employee} onClose={onClose}>
+    <Panel title={person.employee} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit}>
         <p className="text-muted first-letter:uppercase">{weekDate(person.day)}</p>
         <Alert>{(save.error ?? reset.error)?.message}</Alert>
@@ -59,7 +59,7 @@ function EntryForm({ person, automatic, onClose }: { person: DayPerson; automati
           <button type="button" className="btn-ghost w-full" disabled={reset.isPending} onClick={() => ask({ title: t('Revenir au calcul automatique ?'), detail: t('La saisie à la main de cette journée sera effacée.'), action: t('Effacer la saisie'), run: () => reset.mutate() })}>{t('Revenir au calcul d’après les pointages')}</button>
         ) : <p className="text-sm text-muted">{t('Une saisie à la main remplace le calcul automatique de cette journée.')}</p>)}
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

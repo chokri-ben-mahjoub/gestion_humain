@@ -10,7 +10,7 @@ import Icon from '../components/Icon';
 import Loans, { useLoans } from '../components/Loans';
 import PayrollSettingsForm from '../components/PayrollSettingsForm';
 import Settlement, { ReceiptButton } from '../components/Settlement';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, PageTitle, Segmented, useStartView } from '../components/ui';
 import { monthName, shiftMonth, today } from '../format';
 import { locale, t } from '../i18n';
 
@@ -56,7 +56,7 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
   });
 
   return (
-    <Modal title={row.employee} onClose={onClose}>
+    <Panel size="large" title={row.employee} onClose={onClose}>
       <Loaded query={query}>{({ payslip: p, validated, noSalary, items, baseSalary, loanBalance = 0, lastPayslip }) => (
         <div className="space-y-5">
           <p className="flex items-center gap-2 text-muted">
@@ -121,7 +121,7 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
           )}
         </div>
       )}</Loaded>
-    </Modal>
+    </Panel>
   );
 }
 
