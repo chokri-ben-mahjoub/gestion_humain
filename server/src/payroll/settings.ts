@@ -36,6 +36,8 @@ export const settingsSchema = z.object({
     perChild: amount,
     maxChildren: z.coerce.number().int().min(0).max(30),
     solidarityRate: rate,
+    /** Taux des mois à partir de janvier 2027 (loi n° 2026-22). */
+    solidarityRate2027: rate.default(1),
     /** Barème annuel : chaque taux s'applique jusqu'à `upTo` ; la dernière tranche n'a pas de plafond. */
     brackets: z.array(z.object({ upTo: amount.nullable(), rate })).min(1, 'Barème requis.').max(15)
       .refine((list) => list.every((b, i) => (i === list.length - 1
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
     perChild: 100,
     maxChildren: 4,
     solidarityRate: 0.5,
+    solidarityRate2027: 1,
     brackets: [
       { upTo: 5000, rate: 0 }, { upTo: 10000, rate: 15 }, { upTo: 20000, rate: 25 }, { upTo: 30000, rate: 30 },
       { upTo: 40000, rate: 33 }, { upTo: 50000, rate: 36 }, { upTo: 70000, rate: 38 }, { upTo: null, rate: 40 },
@@ -81,5 +84,6 @@ export const DEFAULT_SETTINGS: Settings = {
 export async function loadSettings(db: pg.Pool | pg.PoolClient): Promise<Settings> {
   const { rows } = await db.query<{ data: Settings }>('SELECT data FROM payroll_settings');
   // Des paramètres enregistrés avant l'ajout d'un réglage prennent sa valeur de départ.
-  return { ...DEFAULT_SETTINGS, ...rows[0]?.data };
+  const saved = rows[0]?.data;
+  return { ...DEFAULT_SETTINGS, ...saved, tax: { ...DEFAULT_SETTINGS.tax, ...saved?.tax } };
 }

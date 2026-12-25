@@ -123,7 +123,8 @@ function Form({ initial }: { initial: Draft }) {
         <div className="grid gap-3 sm:grid-cols-3">
           {tax('professionalRate', t('Frais professionnels %'))}
           {tax('professionalCap', t('Plafond des frais'))}
-          {tax('solidarityRate', t('Contribution de solidarité %'))}
+          {tax('solidarityRate', t('Contribution de solidarité % (jusqu’à 2026)'))}
+          {tax('solidarityRate2027', t('Contribution de solidarité % (dès 2027)'))}
           {tax('headOfFamily', t('Déduction chef de famille'))}
           {tax('perChild', t('Déduction par enfant'))}
           {tax('maxChildren', t('Enfants déductibles au plus'))}

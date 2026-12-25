@@ -7,9 +7,10 @@ import { transaction } from '../db/pool.js';
 import { sendExcel, sheet, type Column } from '../excel.js';
 import { HttpError } from '../errors.js';
 import { clearNotifications, notifyPayslip, payslipSource } from '../notify.js';
+import { accountingSheets } from '../payroll/accounting.js';
 import { buildDeclaration, quarterMonths, renderDeclaration } from '../payroll/cnss.js';
 import { computePayslip, type Line } from '../payroll/compute.js';
-import { renderPayslip, type Sheet } from '../payroll/pdf.js';
+import { renderPayslip, renderPayslips, type Sheet } from '../payroll/pdf.js';
 import { propose, renderReceipt, settlementItems, type Settlement } from '../payroll/settlement.js';
 import { loadSettings, settingsSchema } from '../payroll/settings.js';
 import { month, uuid } from '../validation.js';
@@ -152,6 +153,9 @@ async function sheets(db: pg.Pool | pg.PoolClient, period: string, employeeId: s
   });
 }
 
+/** Fiche à valider avec les autres : salaire connu et pas de départ ce mois-là. */
+const ready = (s: Draft) => !s.validated && !s.noSalary && s.employee.departureDate?.slice(0, 7) !== s.payslip.month;
+
 export function payrollRouter(pool: pg.Pool): Router {
   const router = Router();
   const admin = requireAuth(pool, 'admin_rh');
@@ -176,7 +180,8 @@ export function payrollRouter(pool: pg.Pool): Router {
     const rows = await sheets(pool, period);
     res.json(rows.map((s) => ({
       employeeId: s.employeeId, employee: s.employee.name, jobTitle: s.employee.jobTitle, validated: s.validated,
-      noSalary: s.noSalary, net: s.payslip.net, currency: s.payslip.currency,
+      noSalary: s.noSalary, net: s.payslip.net, currency: s.payslip.currency, ready: ready(s),
+      missingDays: s.payslip.counts.missingDays,
     })));
   });
 
@@ -205,6 +210,28 @@ export function payrollRouter(pool: pg.Pool): Router {
       money('Net à payer', (s) => s.payslip.net),
       money('Coût employeur', (s) => s.payslip.employerCost),
     ], rows, true)]);
+  });
+
+  /** Fiches validées du mois ; refuse un mois sans aucune. */
+  const validatedSheets = async (period: string) => {
+    const all = await sheets(pool, period);
+    const done = all.filter((s) => s.validated);
+    if (!done.length) throw new HttpError(404, 'Aucune fiche validée ce mois-là.');
+    return { done, others: all.filter((s) => !s.validated) };
+  };
+
+  router.get('/bulletins', admin, async (req, res) => {
+    const period = month.parse(req.query.month);
+    const { done } = await validatedSheets(period);
+    res.attachment(`fiches-de-paie-${period}.pdf`).type('pdf').send(await renderPayslips(done));
+  });
+
+  router.get('/comptable', admin, async (req, res) => {
+    const period = month.parse(req.query.month);
+    const { done, others } = await validatedSheets(period);
+    await sendExcel(res, `dossier-comptable-${period}.xlsx`, accountingSheets(done, others.map((s) => ({
+      matricule: s.employee.matricule, name: s.employee.name, state: s.noSalary ? 'Salaire à définir' : 'À valider',
+    }))));
   });
 
   /** Déclaration CNSS du trimestre, faite des fiches validées ; les fiches encore à valider sont signalées. */
@@ -406,28 +433,51 @@ export function payrollRouter(pool: pg.Pool): Router {
     });
   });
 
+  /** Fige la fiche, ses remboursements et ses frais, puis prévient la personne. */
+  const validate = async (client: pg.PoolClient, employeeId: string, period: string) => {
+    // Verrou sur la fiche : deux mois validés ensemble ne remboursent pas deux fois le même reste.
+    await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [employeeId]);
+    const [sheet] = await sheets(client, period, employeeId);
+    if (!sheet) throw new HttpError(404, 'Aucune paie pour cette personne ce mois-là.');
+    if (sheet.noSalary) throw new HttpError(400, 'Définissez d’abord le salaire de base.');
+    const { company, employee, payslip } = sheet;
+    const { rowCount } = await client.query(
+      'INSERT INTO payslips (employee_id, month, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [employeeId, period, JSON.stringify({ company, employee, payslip })],
+    );
+    if (!rowCount) throw new HttpError(409, 'Cette fiche est déjà validée.');
+    for (const r of payslip.repayments) {
+      await client.query('INSERT INTO loan_repayments (loan_id, month, amount) VALUES ($1, $2, $3)', [r.loanId, period, r.amount]);
+    }
+    await client.query('UPDATE expenses SET paid_month = $2 WHERE id = ANY($1)',
+      [(payslip.reimbursements ?? []).map((r) => r.expenseId), period]);
+    await notifyPayslip(client, employeeId, period);
+  };
+
+  /**
+   * Valide toutes les fiches prêtes du mois, chacune dans sa transaction. Les dernières fiches d'un départ restent
+   * à valider une à une : leur solde de tout compte se prépare avant.
+   */
+  router.post('/validate', admin, async (req, res) => {
+    const period = month.parse(req.body?.month);
+    if (period > now().day.slice(0, 7)) throw new HttpError(400, 'Impossible de valider un mois à venir.');
+    let validated = 0;
+    for (const s of (await sheets(pool, period)).filter(ready)) {
+      try {
+        await transaction(pool, (client) => validate(client, s.employeeId, period));
+        validated++;
+      } catch (error) {
+        // Validée ou modifiée entre-temps par quelqu'un d'autre : les suivantes continuent.
+        if (!(error instanceof HttpError)) throw error;
+      }
+    }
+    res.json({ validated });
+  });
+
   router.post('/:employeeId/:month/validate', admin, async (req, res) => {
     const p = params.parse(req.params);
     if (p.month > now().day.slice(0, 7)) throw new HttpError(400, 'Impossible de valider un mois à venir.');
-    await transaction(pool, async (client) => {
-      // Verrou sur la fiche : deux mois validés ensemble ne remboursent pas deux fois le même reste.
-      await client.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [p.employeeId]);
-      const [sheet] = await sheets(client, p.month, p.employeeId);
-      if (!sheet) throw new HttpError(404, 'Aucune paie pour cette personne ce mois-là.');
-      if (sheet.noSalary) throw new HttpError(400, 'Définissez d’abord le salaire de base.');
-      const { company, employee, payslip } = sheet;
-      const { rowCount } = await client.query(
-        'INSERT INTO payslips (employee_id, month, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [p.employeeId, p.month, JSON.stringify({ company, employee, payslip })],
-      );
-      if (!rowCount) throw new HttpError(409, 'Cette fiche est déjà validée.');
-      for (const r of payslip.repayments) {
-        await client.query('INSERT INTO loan_repayments (loan_id, month, amount) VALUES ($1, $2, $3)', [r.loanId, p.month, r.amount]);
-      }
-      await client.query('UPDATE expenses SET paid_month = $2 WHERE id = ANY($1)',
-        [(payslip.reimbursements ?? []).map((r) => r.expenseId), p.month]);
-      await notifyPayslip(client, p.employeeId, p.month);
-    });
+    await transaction(pool, (client) => validate(client, p.employeeId, p.month));
     res.status(204).end();
   });
 
