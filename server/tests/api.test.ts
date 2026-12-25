@@ -1390,3 +1390,48 @@ describe('paie groupée', () => {
     expect(excel.headers['content-type']).toContain('spreadsheetml');
   });
 });
+
+describe('modèles de contrat', () => {
+  const load = async () => (await as('admin').get('/api/contracts/settings')).body;
+  const save = (settings: object) => as('admin').put('/api/contracts/settings', settings);
+
+  it('se réserve aux RH et part des modèles d’origine', async () => {
+    for (const path of ['settings', 'settings/cdi/pdf']) expect((await as('chef').get(`/api/contracts/${path}`)).status).toBe(403);
+    const { settings, defaults } = await load();
+    expect((await as('chef').put('/api/contracts/settings', settings)).status).toBe(403);
+    expect(settings.templates).toEqual({ cdi: null, cdd: null, stage: null, freelance: null });
+    // Chaque modèle d'origine passe les contrôles appliqués aux modèles modifiés.
+    expect((await save({ ...settings, templates: defaults })).status).toBe(204);
+    expect((await save({ ...settings, signatory: 'Mme Test' })).status).toBe(204);
+    expect((await load()).settings).toMatchObject({ signatory: 'Mme Test', templates: { cdi: null } });
+    for (const type of ['cdi', 'cdd', 'stage', 'freelance']) {
+      expect((await as('admin').get(`/api/contracts/settings/${type}/pdf`)).status).toBe(200);
+    }
+  });
+
+  it('refuse un mot inconnu, l’arabe et un CDD sans motif', async () => {
+    const { settings } = await load();
+    const attempt = (type: string, text: string) => save({
+      ...settings, templates: { ...settings.templates, [type]: { title: 'T', articles: [{ title: 'A', text }] } },
+    });
+    for (const text of ['{salair}', '{poste', 'poste}', 'عقد', '']) expect((await attempt('cdi', text)).status).toBe(400);
+    expect((await attempt('cdd', 'Du travail {periode}')).status).toBe(400);
+    expect((await attempt('cdd', '{motif} {periode}')).status).toBe(204);
+    expect((await attempt('cdi', 'Bienvenue {nom}')).status).toBe(204);
+    expect((await load()).settings.templates.cdi.articles).toEqual([{ title: 'A', text: 'Bienvenue {nom}' }]);
+    expect((await save({ ...settings, signatory: '' })).status).toBe(204);
+  });
+
+  it('n’oublie ni l’essai ni les clauses absents du modèle', () => {
+    const d: ContractDocument = {
+      company: { name: 'Société', address: '', taxId: '', socialId: '' }, currency: 'DT', type: 'cdi', startDate: '2026-01-01',
+      employee: { name: 'Test $& Nom', birthDate: null, nationalId: null, address: null, socialSecurity: null },
+      endDate: null, trialEnd: '2026-03-31', reason: null, reasonDetail: null, jobTitle: null, salary: null, workplace: null,
+      weeklyHours: null, clauses: 'Voiture', annualLeaveDays: 24,
+    };
+    const template = { title: 'T', articles: [{ title: 'A', text: '{nom} : {poste}, {salaire}' }] };
+    expect(articles(d, template).map((a) => a.title)).toEqual(['A', 'Période d’essai', 'Clauses particulières']);
+    expect(articles(d, template)[0]!.text).toMatch(/^Test \$& Nom : \.+, \.+ DT$/);
+    expect(articles({ ...d, trialEnd: null, clauses: null }, template)).toHaveLength(1);
+  });
+});

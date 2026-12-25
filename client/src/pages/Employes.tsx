@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { api, type Department, type Employee } from '../api';
 import { useAuth } from '../auth';
+import ContractTemplates from '../components/ContractTemplates';
 import EmployeeForm from '../components/EmployeeForm';
 import ExportButton from '../components/ExportButton';
 import Icon from '../components/Icon';
@@ -15,6 +16,7 @@ export default function Employes() {
   const [department, setDepartment] = useState('');
   const [status, setStatus] = useState<'actifs' | 'sortis'>('actifs');
   const [edited, setEdited] = useState<Employee | null | undefined>(undefined);
+  const [templates, setTemplates] = useState(false);
   const term = useDeferredValue(search);
   const departments = useQuery({ queryKey: ['departments'], queryFn: () => api<Department[]>('/departments') });
   const filters = new URLSearchParams({ search: term, department, status });
@@ -28,6 +30,7 @@ export default function Employes() {
     <>
       <PageTitle title={admin ? t('Employés') : t('Mon équipe')} subtitle={query.data && t('{n} personne(s)', { n: query.data.length })}>
         <ExportButton path={`/employees/export?${filters}`} filename={`employes-${today()}.xlsx`} />
+        {admin && <button type="button" className="btn-ghost" onClick={() => setTemplates(true)}><Icon name="document" className="size-4" />{t('Modèles de contrat')}</button>}
         {admin && <button type="button" className="btn-primary" onClick={() => setEdited(null)}><Icon name="plus" className="size-4" />{t('Ajouter un employé')}</button>}
       </PageTitle>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
@@ -72,6 +75,7 @@ export default function Employes() {
           })}
         </ul>
       )}</Loaded>
+      {templates && <ContractTemplates onClose={() => setTemplates(false)} />}
       {edited !== undefined && <EmployeeForm employee={edited} onClose={() => setEdited(undefined)} />}
     </>
   );

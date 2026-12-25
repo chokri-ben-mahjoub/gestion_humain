@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { requireAuth, visible, type Account } from '../auth.js';
 import { checkDocument, renderContract } from '../contracts/pdf.js';
 import { now } from '../clock.js';
+import {
+  contractSettingsSchema, DEFAULT_TEMPLATES, loadContractSettings, VARIABLES,
+} from '../contracts/templates.js';
 import { transaction } from '../db/pool.js';
 import { HttpError } from '../errors.js';
 import { loadSettings } from '../payroll/settings.js';
@@ -80,6 +83,33 @@ export async function deadlines(pool: pg.Pool, account: Account, today: string) 
 export function contractsRouter(pool: pg.Pool): Router {
   const router = Router();
   const admin = requireAuth(pool, 'admin_rh');
+
+  /** Signataire, modèles modifiés, modèles d'origine et mots utilisables. */
+  router.get('/settings', admin, async (_req, res) => {
+    res.json({ settings: await loadContractSettings(pool), defaults: DEFAULT_TEMPLATES, variables: VARIABLES });
+  });
+
+  router.put('/settings', admin, async (req, res) => {
+    const data = contractSettingsSchema.parse(req.body);
+    await pool.query(
+      'INSERT INTO contract_settings (data) VALUES ($1) ON CONFLICT (id) DO UPDATE SET data = excluded.data',
+      [JSON.stringify(data)],
+    );
+    res.status(204).end();
+  });
+
+  /** Modèle enregistré, rempli avec un exemple. */
+  router.get('/settings/:type/pdf', admin, async (req, res) => {
+    const type = contractType.parse(req.params.type);
+    const [{ company, currency }, settings] = await Promise.all([loadSettings(pool), loadContractSettings(pool)]);
+    const pdf = await renderContract({
+      company, currency, type, startDate: '2027-01-01', endDate: type === 'cdi' ? null : '2027-12-31',
+      employee: { name: 'Exemple Exemple', birthDate: null, nationalId: null, address: null, socialSecurity: null },
+      trialEnd: type === 'cdi' ? '2027-06-30' : null, reason: type === 'cdd' ? 'surcroit' : null, reasonDetail: null,
+      jobTitle: 'Exemple de poste', salary: null, workplace: null, weeklyHours: 40, clauses: null, annualLeaveDays: 24,
+    }, settings);
+    res.attachment(`modele-${type}.pdf`).type('pdf').send(pdf);
+  });
 
   /** Contrats et départ d'une personne : pour elle-même et les RH. */
   router.get('/employee/:id', requireAuth(pool), async (req, res) => {
@@ -162,10 +192,10 @@ export function contractsRouter(pool: pg.Pool): Router {
     if (!rows[0]) throw new HttpError(404, 'Contrat introuvable.');
     const { matricule, name, birthDate, nationalId, address, socialSecurity, ...contract } = rows[0];
     checkDocument(contract);
-    const { company, currency } = await loadSettings(pool);
+    const [{ company, currency }, settings] = await Promise.all([loadSettings(pool), loadContractSettings(pool)]);
     const pdf = await renderContract({
       ...contract, company, currency, employee: { name, birthDate, nationalId, address, socialSecurity },
-    });
+    }, settings);
     res.attachment(`contrat-${contract.type}-${matricule}.pdf`).type('pdf').send(pdf);
   });
 
