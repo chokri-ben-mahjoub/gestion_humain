@@ -28,6 +28,9 @@ export interface Session { accessToken: string; user: User }
 export type ContractType = 'cdi' | 'cdd' | 'stage' | 'freelance';
 export interface Contract {
   id: string; type: ContractType; startDate: string; endDate: string | null; trialEnd: string | null; note: string | null;
+  /** Motif d'un CDD, puis ce qui figure sur le contrat à signer. */
+  reason: 'surcroit' | 'remplacement' | 'saisonnier' | null; reasonDetail: string | null;
+  jobTitle: string | null; salary: number | null; workplace: string | null; weeklyHours: number | null; clauses: string | null;
 }
 export interface Departure {
   date: string; reason: 'demission' | 'licenciement' | 'fin_contrat' | 'fin_essai' | 'retraite' | 'autre';
@@ -117,6 +120,8 @@ export interface Payslip {
 export interface PayRow {
   employeeId: string; employee: string; jobTitle: string; validated: boolean; noSalary: boolean;
   net: number; currency: string;
+  /** À valider avec les autres : ni validée, ni sans salaire, ni dernière fiche d'un départ. */
+  ready: boolean; missingDays: number;
 }
 export interface PayItem {
   id: string; month: string | null; kind: 'prime' | 'retenue'; label: string; amount: number; taxable: boolean;
@@ -207,7 +212,7 @@ export interface PayrollSettings {
   contributions: { label: string; employeeRate: number; employerRate: number }[];
   tax: {
     professionalRate: number; professionalCap: number; headOfFamily: number; perChild: number;
-    maxChildren: number; solidarityRate: number; brackets: { upTo: number | null; rate: number }[];
+    maxChildren: number; solidarityRate: number; solidarityRate2027: number; brackets: { upTo: number | null; rate: number }[];
   };
 }
 export interface Dashboard {

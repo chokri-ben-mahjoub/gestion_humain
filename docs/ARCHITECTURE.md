@@ -38,7 +38,7 @@ erDiagram
 |---|---|
 | `departments` | nom du service |
 | `employees` | matricule, identité, poste, service, responsable, rôle, départ, solde annuel, salaire, photo, informations personnelles, mot de passe haché |
-| `contracts` | historique des contrats : type, début, fin, fin d’essai |
+| `contracts` | historique des contrats : type, début, fin, fin d’essai, motif du CDD, contenu du contrat à signer |
 | `documents` | fichiers joints à une fiche (RH et la personne seulement) |
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note, origine ; heures et retard calculés |
@@ -101,6 +101,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Les suppressions, refus, annulations et validations de fiche de paie demandent confirmation par `ask()` (`client/src/components/Confirmation.tsx`). L'impression du navigateur ne garde que le contenu de la page.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
+- Contrat à signer (PDF, en français, RH seulement) : modèle selon le type (`server/src/contracts/pdf.ts`), à faire relire par un juriste. Une information absente laisse des pointillés. Depuis la loi n° 2025-9, le PDF est refusé pour un CDD sans motif ou avec période d'essai, et pour un essai de CDI de plus de six mois. Le CIVP n'est pas proposé : il s'établit sur la plateforme de l'ANETI.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
 
@@ -175,6 +176,9 @@ Tout se règle dans Présences, onglet « Pointeuse ». Sans pointeuse (réglage
 - Avances et prêts : la mensualité est retenue sur le net à partir du mois choisi, sans jamais le rendre négatif. Elle est comptée comme remboursée à la validation de la fiche ; annuler la validation la rend de nouveau due. Les plafonds légaux de retenue ne sont pas contrôlés.
 - Notes de frais : une note validée par les RH s'ajoute au net de la première fiche validée à partir du mois de la dépense, hors brut, cotisations et impôt, et sans servir à rembourser un prêt. Annuler la validation la rend de nouveau due. Les RH peuvent aussi la noter remboursée hors paie (seul moyen après la dernière fiche d'un départ).
 - Heures supplémentaires : par défaut, la paie compte les dépassements relevés par les présences. Avec le réglage « Payer seulement les heures supplémentaires validées », elle ne compte plus que les demandes acceptées du mois, au coefficient de la semaine, du week-end ou du férié selon le jour. Une demande va au responsable (aux RH s'il n'a pas la page Présences) ; saisie par le responsable ou les RH pour quelqu'un d'autre, elle est acceptée d'office. Rien ne change plus sur un mois dont la fiche est validée.
+- « Tout valider » fige d'un coup les fiches prêtes du mois, sauf celles sans salaire de base et les dernières fiches d'un départ (solde de tout compte à préparer avant).
+- Dossier comptable (Excel) : livre de paie, écritures proposées et liste des fiches non incluses, d'après les seules fiches validées. Les numéros de compte sont une proposition ; les frais remboursés et les autres retenues restent « À affecter ».
+- La contribution de solidarité a deux taux, choisis selon le mois payé : 0,5 % jusqu'en décembre 2026, 1 % dès janvier 2027 (loi n° 2026-22).
 - L'impôt est calculé sur douze fois le mois, puis divisé par douze : pas de régularisation annuelle.
 - Une fiche validée ne change plus, même si les taux ou les présences changent. Seules les fiches validées sont visibles par les employés.
 - Les valeurs de départ (Tunisie, 2026) sont à vérifier avant tout usage réel, puis à chaque loi de finances.

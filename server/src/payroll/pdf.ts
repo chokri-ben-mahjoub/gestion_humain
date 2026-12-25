@@ -24,15 +24,26 @@ export const INK = '#14281d';
 export const MUTED = '#5f6b63';
 export const LINE = '#d7ddd8';
 
-export function renderPayslip({ company, employee, payslip }: Sheet, draft: boolean): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fiche de paie ${payslip.month}` } });
+export const renderPayslip = (sheet: Sheet, draft: boolean) => renderPayslips([sheet], draft);
+
+/** Fiches d'un même mois dans un seul fichier, chacune sur sa page. */
+export function renderPayslips(sheets: Sheet[], draft = false): Promise<Buffer> {
+  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fiche de paie ${sheets[0]!.payslip.month}` } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
+  sheets.forEach((sheet, i) => {
+    if (i) doc.addPage();
+    drawPayslip(doc, sheet, draft);
+  });
+  doc.end();
+  return done;
+}
 
+function drawPayslip(doc: PDFKit.PDFDocument, { company, employee, payslip }: Sheet, draft: boolean): void {
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
   const rule = () => {
@@ -130,7 +141,4 @@ export function renderPayslip({ company, employee, payslip }: Sheet, draft: bool
     + ` · Heures de week-end : ${figure(c.weekendHours)}`
     // Absents des fiches validées avant la gestion des jours fériés.
     + (c.holidayDays ? ` · Jours fériés : ${c.holidayDays}` : ''), left, doc.y, { width });
-
-  doc.end();
-  return done;
 }

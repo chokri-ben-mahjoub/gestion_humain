@@ -181,13 +181,44 @@ function MonthSheet() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [open, setOpen] = useState<PayRow | null>(null);
   const query = useQuery({ queryKey: ['payroll', 'month', month], queryFn: () => api<PayRow[]>(`/payroll?month=${month}`) });
+  const queryClient = useQueryClient();
+  const validateAll = useMutation({
+    mutationFn: () => api<{ validated: number }>('/payroll/validate', { month }),
+    // Une partie des fiches a pu être validée avant une erreur.
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+  const change = (step: number) => { validateAll.reset(); setMonth(shiftMonth(month, step)); };
+  const ready = query.data?.filter((r) => r.ready) ?? [];
+  const missing = ready.filter((r) => r.missingDays).length;
+  const confirm = () => ask({
+    title: t('Valider {n} fiches de paie ?', { n: ready.length }),
+    detail: [t('Chaque personne recevra sa fiche. Les départs du mois restent à valider un par un.'),
+      missing && t('{n} fiches ont des jours sans présence saisie : ils seront payés.', { n: missing }),
+      month === today().slice(0, 7) && t('Le mois n’est pas terminé.')].filter(Boolean).join(' '),
+    action: t('Valider'), safe: true, run: () => validateAll.mutate(),
+  });
   return (
     <>
-      <div className="mb-4 flex items-center gap-2">
-        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois précédent')} onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" /></button>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois précédent')} onClick={() => change(-1)}><Icon name="left" /></button>
         <span className="min-w-36 text-center font-extrabold first-letter:uppercase">{monthName(month)}</span>
-        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois suivant')} disabled={month >= today().slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" /></button>
-        <span className="ms-auto"><ExportButton path={`/payroll/export?month=${month}`} filename={`paie-${month}.xlsx`} /></span>
+        <button type="button" className="btn-ghost !min-h-10 !px-2.5" aria-label={t('Mois suivant')} disabled={month >= today().slice(0, 7)} onClick={() => change(1)}><Icon name="right" /></button>
+        <div className="ms-auto flex flex-wrap gap-2">
+          {ready.length > 0 && (
+            <button type="button" className="btn-primary" disabled={validateAll.isPending} onClick={confirm}>{t('Tout valider ({n})', { n: ready.length })}</button>
+          )}
+          {query.data?.some((r) => r.validated) && (
+            <>
+              <ExportButton path={`/payroll/bulletins?month=${month}`} filename={`fiches-de-paie-${month}.pdf`} label={t('Toutes les fiches')} />
+              <ExportButton path={`/payroll/comptable?month=${month}`} filename={`dossier-comptable-${month}.xlsx`} label={t('Dossier comptable')} />
+            </>
+          )}
+          <ExportButton path={`/payroll/export?month=${month}`} filename={`paie-${month}.xlsx`} />
+        </div>
+      </div>
+      <div className="mb-4 empty:hidden">
+        <Alert>{validateAll.error?.message}</Alert>
+        <Alert tone="good">{validateAll.isSuccess && t('{n} fiches validées.', { n: validateAll.data.validated })}</Alert>
       </div>
       <Loaded query={query}>{(rows) => rows.length === 0 ? <Empty>{t('Personne à payer ce mois-là.')}</Empty> : (
         <ul className="card divide-y divide-line !py-1">

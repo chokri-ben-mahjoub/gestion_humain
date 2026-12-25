@@ -12,6 +12,8 @@ import { workingDays } from '../src/days.js';
 import { computePayslip, progressiveTax, type PayInput } from '../src/payroll/compute.js';
 import { monthsOfService, propose } from '../src/payroll/settlement.js';
 import { DEFAULT_SETTINGS } from '../src/payroll/settings.js';
+import { articles, checkDocument, type ContractDocument } from '../src/contracts/pdf.js';
+import { buildEntries } from '../src/payroll/accounting.js';
 import { paragraphs } from '../src/requests/pdf.js';
 
 const url = new URL(config.databaseUrl());
@@ -242,6 +244,24 @@ describe('calcul de paie', () => {
     // Annuel : 23844,48 - 2000 = 21844,48 ; impôt 3803,344 ; solidarité 109,222.
     expect(slip.taxes.map((t) => t.amount)).toEqual([316.945, 9.102]);
     expect(slip.net).toBe(1660.993);
+  });
+  it('double la contribution de solidarité à partir de janvier 2027', () => {
+    const rate = (month: string) => computePayslip(input({ month, today: '2027-02-01' }), DEFAULT_SETTINGS).taxes[1];
+    expect(rate('2026-12')).toMatchObject({ detail: '0,5 %', amount: 9.102 });
+    expect(rate('2027-01')).toMatchObject({ detail: '1 %', amount: 18.204 });
+  });
+  it('équilibre l’écriture du comptable', () => {
+    const slip = computePayslip(input({
+      items: [{ kind: 'prime', label: 'Panier', amount: 60, taxable: false }, { kind: 'retenue', label: 'Casse', amount: 25, taxable: false }],
+      loans: [{ id: 'a', kind: 'avance', due: 100 }],
+      expenses: [{ id: 'b', category: 'repas', day: '2026-06-02', amount: 12.5 }],
+    }), DEFAULT_SETTINGS);
+    const entries = buildEntries([{ payslip: slip }, { payslip: slip }] as never);
+    const sum = (side: 'debit' | 'credit') => Math.round(entries.reduce((s, e) => s + (e[side] ?? 0), 0) * 1000) / 1000;
+    expect(sum('debit')).toBe(sum('credit'));
+    expect(entries).toContainEqual({ account: '421', label: 'Avances et prêts remboursés', debit: null, credit: 200 });
+    expect(entries).toContainEqual({ account: 'À affecter', label: 'Autres retenues', debit: null, credit: 50 });
+    expect(entries).toContainEqual({ account: '425', label: 'Net à payer au personnel', debit: null, credit: Math.round(slip.net * 2000) / 1000 });
   });
   it('compte heures supplémentaires, week-end, absences et congé sans solde', () => {
     const slip = computePayslip(input({
@@ -1277,5 +1297,96 @@ describe('déclaration CNSS', () => {
     expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
     const undo = await request(app).delete(`/api/payroll/${ids.membre}/2026-01/validate`).set('Authorization', `Bearer ${tokens.admin}`);
     expect(undo.status).toBe(204);
+  });
+});
+
+/** Fiche sans connexion : le nombre de connexions par minute est limité. */
+async function add(name: string, extra: object) {
+  const created = await as('admin').post('/api/employees', person(`${name}@test.fr`, extra));
+  expect(created.status).toBe(201);
+  ids[name] = created.body.id;
+}
+
+describe('contrat à signer', () => {
+  const base: ContractDocument = {
+    company: { name: 'Société', address: 'Tunis', taxId: '', socialId: '' }, currency: 'DT',
+    employee: { name: 'Test Signe', birthDate: null, nationalId: null, address: null, socialSecurity: null },
+    type: 'cdi', startDate: '2026-01-01', endDate: null, trialEnd: null, reason: null, reasonDetail: null,
+    jobTitle: 'Comptable', salary: 1500, workplace: null, weeklyHours: 40, clauses: null, annualLeaveDays: 24,
+  };
+  const text = (d: Partial<ContractDocument>) => articles({ ...base, ...d }).map((a) => `${a.title} ${a.text}`).join('\n');
+
+  it('applique les règles de la loi 2025-9, pas aux contrats antérieurs', () => {
+    const check = (d: Partial<ContractDocument>) => () => checkDocument({ ...base, ...d });
+    const cdd = { type: 'cdd', endDate: '2026-12-31', reason: 'remplacement' } as const;
+    expect(check(cdd)).not.toThrow();
+    expect(check({ ...cdd, reason: null })).toThrow('motif');
+    expect(check({ ...cdd, trialEnd: '2026-02-01' })).toThrow('essai');
+    expect(check({ trialEnd: '2026-06-30' })).not.toThrow();
+    expect(check({ trialEnd: '2026-07-01' })).toThrow('six mois');
+    expect(check({ ...cdd, startDate: '2025-01-01', reason: null, trialEnd: '2025-02-01' })).not.toThrow();
+  });
+
+  it('adapte les articles au type', () => {
+    expect(text({ trialEnd: '2026-03-31' })).toContain('31/03/2026');
+    expect(text({})).not.toContain('Période d’essai');
+    expect(text({ type: 'cdd', endDate: '2026-12-31', reason: 'remplacement', reasonDetail: 'Mme X' })).toContain('Mme X');
+    for (const type of ['stage', 'freelance'] as const) expect(text({ type, endDate: '2026-12-31' })).not.toContain('CNSS');
+  });
+
+  it('se télécharge par les RH seulement, une fois le motif donné', async () => {
+    await add('signe', { contract: 'cdd', hireDate: '2026-01-01', contractEnd: '2027-12-31', salary: 1500 });
+    const list = async () => (await as('admin').get(`/api/contracts/employee/${ids.signe}`)).body.contracts;
+    const [{ id }] = await list();
+    const refused = await as('admin').get(`/api/contracts/${id}/pdf`);
+    expect([refused.status, refused.body.message]).toEqual([400, 'Indiquez d’abord le motif du CDD : la loi l’exige.']);
+    const body = {
+      type: 'cdd', startDate: '2026-01-01', endDate: '2027-12-31', reason: 'surcroit', reasonDetail: 'Commande export',
+      salary: '1650.5', weeklyHours: '', workplace: 'Sfax', clauses: 'x '.repeat(1400),
+    };
+    expect((await as('admin').put(`/api/contracts/${id}`, { ...body, weeklyHours: 60 })).status).toBe(400);
+    expect((await as('admin').put(`/api/contracts/${id}`, body)).status).toBe(204);
+    expect(await list()).toMatchObject([{ reason: 'surcroit', salary: 1650.5, weeklyHours: null, workplace: 'Sfax' }]);
+    const pdf = await as('admin').get(`/api/contracts/${id}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+    for (const who of ['membre', 'chef']) expect((await as(who).get(`/api/contracts/${id}/pdf`)).status).toBe(403);
+    // Le motif disparaît avec le type qui l'exige.
+    expect((await as('admin').put(`/api/contracts/${id}`, { ...body, type: 'cdi' })).status).toBe(204);
+    expect(await list()).toMatchObject([{ type: 'cdi', reason: null, reasonDetail: null }]);
+  });
+});
+
+describe('paie groupée', () => {
+  const period = '2025-11';
+  const rows = async () => (await as('admin').get(`/api/payroll?month=${period}`)).body as { employeeId: string; validated: boolean; ready: boolean }[];
+
+  it('valide les fiches prêtes, puis donne les bulletins et le dossier comptable', async () => {
+    await add('groupe', { hireDate: '2025-01-01', salary: 1800 });
+    await add('sanssalaire', { hireDate: '2025-01-01' });
+    await add('quitte', { hireDate: '2025-01-01', salary: 1800 });
+    expect((await as('admin').put(`/api/contracts/employee/${ids.quitte}/departure`, { date: '2025-11-20', reason: 'demission' })).status).toBe(204);
+    for (const path of ['bulletins', 'comptable']) {
+      expect((await as('admin').get(`/api/payroll/${path}?month=${period}`)).status).toBe(404);
+      expect((await as('chef').get(`/api/payroll/${path}?month=${period}`)).status).toBe(403);
+    }
+    expect((await as('chef').post('/api/payroll/validate', { month: period })).status).toBe(403);
+    expect((await as('admin').post('/api/payroll/validate', { month: '2999-01' })).status).toBe(400);
+
+    const expected = (await rows()).filter((r) => r.ready).length;
+    expect((await as('admin').post('/api/payroll/validate', { month: period })).body).toEqual({ validated: expected });
+    const after = await rows();
+    const of = (name: string) => after.find((r) => r.employeeId === ids[name]);
+    expect(of('groupe')).toMatchObject({ validated: true, ready: false });
+    expect(of('sanssalaire')).toMatchObject({ validated: false, ready: false });
+    expect(of('quitte')).toMatchObject({ validated: false, ready: false });
+    expect((await as('admin').post('/api/payroll/validate', { month: period })).body).toEqual({ validated: 0 });
+
+    const pdf = await as('admin').get(`/api/payroll/bulletins?month=${period}`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(expected);
+    const excel = await as('admin').get(`/api/payroll/comptable?month=${period}`);
+    expect(excel.status).toBe(200);
+    expect(excel.headers['content-type']).toContain('spreadsheetml');
   });
 });

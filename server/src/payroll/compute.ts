@@ -224,10 +224,11 @@ export function computePayslip(input: PayInput, settings: Settings): Payslip {
   const incomeTax = monthly((taxable) => progressiveTax(taxable, tax.brackets));
   // La contribution de solidarité épargne les revenus de la tranche à 0 %.
   const exempt = tax.brackets[0]?.rate === 0 ? tax.brackets[0].upTo ?? Infinity : 0;
-  const solidarity = monthly((taxable) => (taxable > exempt ? (taxable * tax.solidarityRate) / 100 : 0));
+  const solidarityRate = input.month >= '2027-01' ? tax.solidarityRate2027 : tax.solidarityRate;
+  const solidarity = monthly((taxable) => (taxable > exempt ? (taxable * solidarityRate) / 100 : 0));
   const taxes: Line[] = [
     { label: 'Impôt sur le revenu (IRPP)', amount: incomeTax },
-    { label: 'Contribution de solidarité', detail: percent(tax.solidarityRate), amount: solidarity },
+    { label: 'Contribution de solidarité', detail: percent(solidarityRate), amount: solidarity },
   ].filter((l) => l.amount);
 
   const nonTaxable = primes.filter((p) => !p.taxable).map(toLine);
