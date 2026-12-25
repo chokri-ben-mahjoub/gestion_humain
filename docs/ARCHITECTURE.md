@@ -72,6 +72,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 | Employés | ajouter, modifier, rechercher | consulter son équipe | — |
 | Contrats et départ | ajouter, modifier (fiche employé) | échéances de son équipe | consulter les siens |
 | Congés | tout voir et valider | valider son équipe | demander, annuler |
+| Soldes (onglet de Congés) | tous | son équipe | le sien |
 | Jours fériés (onglet de Congés) | ajouter, retirer | consulter | consulter |
 | Planning des absences | tous | son équipe | — |
 | Présences | saisir pour tous | saisir pour son équipe | pointer, consulter |
@@ -96,6 +97,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - « Équipe » = les personnes dont le manager est le responsable direct.
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.
+- Solde de congés payés = droit annuel de la fiche − jours approuvés − jours en attente, par année civile, sans report d'une année à l'autre. Les autres types de congé ne le réduisent pas.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
@@ -137,7 +139,7 @@ Tout se règle dans Présences, onglet « Pointeuse ». Sans pointeuse (réglage
 
 ## Exports Excel
 
-- Employés (selon les filtres affichés), Congés (une année), Présences (un mois, avec le total par personne) et Paie du mois (RH seulement, avec les totaux). Fichiers en français, comme les PDF (`server/src/excel.ts`).
+- Employés (selon les filtres affichés), Congés (une année), Soldes de congés (une année), Présences (un mois, avec le total par personne) et Paie du mois (RH seulement, avec les totaux). Fichiers en français, comme les PDF (`server/src/excel.ts`).
 - Chaque fichier contient ce que le compte voit à l'écran : un manager n'a que son équipe, sans salaire ni données personnelles.
 - La paie exportée mêle fiches validées et brouillons ; la colonne « État » les distingue.
 

@@ -29,21 +29,39 @@ const FROM = `FROM leave_requests l
   JOIN employees e ON e.id = l.employee_id
   LEFT JOIN employees a ON a.id = l.decided_by`;
 
-/** Solde de congés payés de l'année civile. */
-export async function balanceOf(db: pg.Pool | pg.PoolClient, employeeId: string, year: number) {
-  const { rows } = await db.query(
-    `SELECT e.annual_leave_days AS allowance,
+const yearSchema = z.coerce.number('Année invalide.').int().min(2000, 'Année invalide.').max(2100, 'Année invalide.');
+
+interface Balance {
+  employeeId: string; matricule: string; employee: string; department: string | null;
+  allowance: number; taken: number; pending: number; remaining: number;
+}
+
+/** Soldes de congés payés d'une année civile. `where` porte sur `e` ; `$1` est un identifiant, `$2` l'année. */
+async function balances(db: pg.Pool | pg.PoolClient, where: string, id: string, year: number): Promise<Balance[]> {
+  const { rows } = await db.query<Omit<Balance, 'remaining'>>(
+    `SELECT e.id AS "employeeId", e.matricule, e.first_name || ' ' || e.last_name AS employee, d.name AS department,
+            e.annual_leave_days AS allowance,
             coalesce(sum(l.days) FILTER (WHERE l.status = 'approuve'), 0)::int AS taken,
             coalesce(sum(l.days) FILTER (WHERE l.status = 'en_attente'), 0)::int AS pending
        FROM employees e
+       LEFT JOIN departments d ON d.id = e.department_id
        LEFT JOIN leave_requests l ON l.employee_id = e.id AND l.type = 'conge_paye'
-            AND extract(year FROM l.start_date) = $2
-      WHERE e.id = $1 GROUP BY e.id`,
-    [employeeId, year],
+            AND extract(year FROM l.start_date) = $2::int
+      WHERE ${where} GROUP BY e.id, d.name ORDER BY e.last_name, e.first_name`,
+    [id, year],
   );
-  const b = rows[0] as { allowance: number; taken: number; pending: number };
-  return { ...b, remaining: b.allowance - b.taken - b.pending };
+  return rows.map((b) => ({ ...b, remaining: b.allowance - b.taken - b.pending }));
 }
+
+/** Solde de congés payés d'une personne pour l'année civile. */
+export async function balanceOf(db: pg.Pool | pg.PoolClient, employeeId: string, year: number) {
+  const { allowance, taken, pending, remaining } = (await balances(db, 'e.id = $1', employeeId, year))[0]!;
+  return { allowance, taken, pending, remaining };
+}
+
+/** Soldes des comptes actifs que la personne connectée peut voir, déjà embauchés cette année-là. */
+const teamBalances = (pool: pg.Pool, account: Account, year: number) =>
+  balances(pool, `${visible(account, 1)} AND e.is_active AND e.hire_date <= make_date($2::int, 12, 31)`, account.id, year);
 
 /** Personne ne valide sa propre demande, sauf un administrateur sans responsable. */
 export function canDecide(account: Account, owner: { id: string; managerId: string | null }): boolean {
@@ -81,7 +99,7 @@ export function leavesRouter(pool: pg.Pool): Router {
 
   /** Demandes de l'année, tous statuts, des personnes visibles. */
   router.get('/export', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
-    const year = z.coerce.number('Année invalide.').int().min(2000, 'Année invalide.').max(2100, 'Année invalide.').parse(req.query.year);
+    const year = yearSchema.parse(req.query.year);
     const { rows } = await pool.query(
       `SELECT ${FIELDS}, e.matricule, d.name AS department ${FROM} LEFT JOIN departments d ON d.id = e.department_id
         WHERE ${visible(req.account!, 1)} AND l.start_date <= make_date($2, 12, 31) AND l.end_date >= make_date($2, 1, 1)
@@ -105,6 +123,23 @@ export function leavesRouter(pool: pg.Pool): Router {
 
   router.get('/balance', requireAuth(pool), async (req, res) => {
     res.json(await balanceOf(pool, req.account!.id, Number(now().day.slice(0, 4))));
+  });
+
+  router.get('/balances', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    res.json(await teamBalances(pool, req.account!, yearSchema.parse(req.query.year)));
+  });
+
+  router.get('/balances/export', requireAuth(pool, 'admin_rh', 'manager'), async (req, res) => {
+    const year = yearSchema.parse(req.query.year);
+    await sendExcel(res, `soldes-conges-${year}.xlsx`, [sheet('Soldes de congés', [
+      { title: 'Matricule', width: 12, value: (b) => b.matricule },
+      { title: 'Employé', width: 26, value: (b) => b.employee },
+      { title: 'Service', width: 18, value: (b) => b.department },
+      { title: 'Droit annuel', width: 10, kind: 'number', value: (b) => b.allowance },
+      { title: 'Pris', width: 9, kind: 'number', value: (b) => b.taken },
+      { title: 'En attente', width: 10, kind: 'number', value: (b) => b.pending },
+      { title: 'Restant', width: 10, kind: 'number', value: (b) => b.remaining },
+    ], await teamBalances(pool, req.account!, year))]);
   });
 
   /** Absences approuvées ou en attente qui touchent le mois demandé. */

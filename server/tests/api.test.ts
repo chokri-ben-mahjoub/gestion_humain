@@ -1031,6 +1031,7 @@ describe('historique des actions', () => {
 
 describe('exports Excel', () => {
   const PATHS = ['/api/employees/export', '/api/leaves/export?year=2027', '/api/attendance/export?month=2026-01', '/api/payroll/export?month=2026-01'];
+  const BALANCES = '/api/leaves/balances?year=2027';
   /** Texte brut des feuilles : cellules et chaînes partagées. */
   const read = async (who: string, path: string) => {
     const res = await as(who).get(path).buffer(true).parse((r, done) => {
@@ -1078,6 +1079,33 @@ describe('exports Excel', () => {
     await as('admin').put('/api/users/access', { manager: ['employes', 'conges', 'presences'], employe: [] });
     for (const path of PATHS.slice(0, 3)) expect((await as('chefexport').get(path)).status).toBe(403);
     await as('admin').put('/api/users/access', { manager: [], employe: [] });
+  });
+
+  it('donne les soldes de l’équipe, pas ceux des autres', async () => {
+    const ask = async (type: string, day: string) =>
+      (await as('exporte').post('/api/leaves', { type, startDate: day, endDate: day })).body.id as string;
+    const approved = await ask('conge_paye', '2027-08-02');
+    await as('chefexport').post(`/api/leaves/${approved}/decision`, { decision: 'approuve' });
+    const refused = await ask('conge_paye', '2027-08-03');
+    await as('chefexport').post(`/api/leaves/${refused}/decision`, { decision: 'refuse' });
+    await ask('conge_paye', '2027-08-04');
+    await ask('maladie', '2027-08-05');
+    expect((await as('exporte').get(BALANCES)).status).toBe(403);
+    expect((await as('exporte').get('/api/leaves/balances/export?year=2027')).status).toBe(403);
+    expect((await as('admin').get('/api/leaves/balances')).status).toBe(400);
+    const team = (await as('chefexport').get(BALANCES)).body as { employeeId: string }[];
+    expect(team.map((b) => b.employeeId).sort()).toEqual([ids.chefexport, ids.exporte].sort());
+    expect(team.find((b) => b.employeeId === ids.exporte)).toMatchObject({ allowance: 10, taken: 1, pending: 1, remaining: 8 });
+    const all = (await as('admin').get(BALANCES)).body as { employeeId: string }[];
+    expect(all.map((b) => b.employeeId)).toEqual(expect.arrayContaining([ids.admin, ids.exporte]));
+    // Une autre année repart du droit entier ; avant l'embauche, la personne n'apparaît pas.
+    const next = (await as('chefexport').get('/api/leaves/balances?year=2028')).body as { employeeId: string }[];
+    expect(next.find((b) => b.employeeId === ids.exporte)).toMatchObject({ taken: 0, pending: 0, remaining: 10 });
+    expect((await as('chefexport').get('/api/leaves/balances?year=2024')).body).toEqual([]);
+    const file = await read('chefexport', '/api/leaves/balances/export?year=2027');
+    expect(file).toContain('Restant');
+    expect(file).toContain('exporte');
+    expect(file).not.toContain('Ada Admin');
   });
 
   it('exporte les congés de l’année et la paie avec son total', async () => {
