@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../api';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { t } from '../i18n';
 
@@ -96,20 +97,33 @@ export function Loaded<T>({ query, children }: {
 /** Largeur du panneau selon son contenu : formulaire court, liste ou réglages, fiche complète. */
 const widths = { petit: 'sm:max-w-md', moyen: 'sm:max-w-xl', large: 'sm:max-w-3xl' };
 
-/** Panneau latéral : à droite (à gauche en arabe), sur tout l'écran d'un téléphone. */
-export function Panel({ title, onClose, size = 'petit', children }: {
+/**
+ * Panneau latéral : à droite (à gauche en arabe), sur tout l'écran d'un téléphone. Titre, onglets et pied restent
+ * visibles, seul le contenu défile. Au-delà d'un écran, le découper en onglets et mettre le bouton principal au pied.
+ */
+export function Panel({ title, onClose, size = 'petit', tabs, footer, unsaved, children }: {
   title: string; onClose: () => void; size?: keyof typeof widths; children: ReactNode;
+  tabs?: { value: string; onChange: (value: string) => void; options: [string, ReactNode][] };
+  footer?: ReactNode;
+  /** Ce qui serait perdu : la fermeture demande alors confirmation. */
+  unsaved?: string | false;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [tabs?.value]);
+  const leave = () => (unsaved ? ask({ title: t('Quitter sans enregistrer ?'), detail: unsaved, action: t('Quitter'), run: onClose }) : onClose());
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className={`panel m-0 ms-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:rounded-s-3xl ${widths[size]}`}>
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 sm:px-7">
+      onCancel={(e) => { if (unsaved && e.target === e.currentTarget) { e.preventDefault(); leave(); } }}
+      className={`panel m-0 ms-auto h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-surface open:flex text-ink shadow-2xl backdrop:bg-black/50 sm:rounded-s-3xl ${widths[size]}`}>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3 sm:px-7">
         <h2 className="min-w-0 text-xl font-extrabold break-words">{title}</h2>
-        <button type="button" onClick={onClose} className="btn-ghost shrink-0 !min-h-10 !px-2.5" aria-label={t('Fermer')}><Icon name="close" /></button>
+        <button type="button" onClick={leave} className="btn-ghost shrink-0 !min-h-10 !px-2.5" aria-label={t('Fermer')}><Icon name="close" /></button>
       </div>
-      <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7">{children}</div>
+      {tabs && <div className="shrink-0 border-b border-line px-5 py-2.5 sm:px-7"><Segmented {...tabs} /></div>}
+      <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7">{children}</div>
+      {footer && <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7">{footer}</div>}
     </dialog>
   );
 }

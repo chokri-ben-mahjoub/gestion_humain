@@ -39,6 +39,7 @@ erDiagram
 | `departments` | nom du service |
 | `employees` | matricule, identité, poste, service, responsable, rôle, départ, solde annuel, salaire, photo, informations personnelles, mot de passe haché |
 | `contracts` | historique des contrats : type, début, fin, fin d’essai, motif du CDD, contenu du contrat à signer |
+| `contract_settings` | une ligne : signataire et modèles de contrat modifiés |
 | `documents` | fichiers joints à une fiche (RH et la personne seulement) |
 | `leave_requests` | type, dates, jours ouvrés, motif, statut, décideur et commentaire |
 | `attendance` | une ligne par personne et par jour : statut, arrivée, départ, note, origine ; heures et retard calculés |
@@ -98,10 +99,11 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.
 - Solde de congés payés = droit annuel de la fiche − jours approuvés − jours en attente, par année civile, sans report d'une année à l'autre. Les autres types de congé ne le réduisent pas.
+- Les fenêtres sont des panneaux latéraux (`Panel`, `client/src/components/ui.tsx`) : titre, onglets et pied fixes. Un panneau plus long qu'un écran se découpe en onglets.
 - Les suppressions, refus, annulations et validations de fiche de paie demandent confirmation par `ask()` (`client/src/components/Confirmation.tsx`). L'impression du navigateur ne garde que le contenu de la page.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
-- Contrat à signer (PDF, en français, RH seulement) : modèle selon le type (`server/src/contracts/pdf.ts`), à faire relire par un juriste. Une information absente laisse des pointillés. Depuis la loi n° 2025-9, le PDF est refusé pour un CDD sans motif ou avec période d'essai, et pour un essai de CDI de plus de six mois. Le CIVP n'est pas proposé : il s'établit sur la plateforme de l'ANETI.
+- Contrat à signer (PDF, en français, RH seulement) : modèle selon le type, modifiable dans Employés → « Modèles de contrat » (`server/src/contracts/templates.ts`), à faire relire par un juriste. Les mots entre accolades sont remplacés ; un article avec `{fin_essai}` ou `{clauses}` disparaît sans essai ou sans clause. Un modèle modifié s'applique aussi aux contrats déjà enregistrés, si leur PDF est téléchargé de nouveau. Une information absente laisse des pointillés. Depuis la loi n° 2025-9, le PDF est refusé pour un CDD sans motif ou avec période d'essai, et pour un essai de CDI de plus de six mois. Le CIVP n'est pas proposé : il s'établit sur la plateforme de l'ANETI.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.
 - Les comptes sont créés par l'administrateur RH avec un mot de passe provisoire, à changer à la première connexion. Il peut le remplacer par un autre, saisi ou généré, lui aussi provisoire. Aucun e-mail n'est nécessaire.
 

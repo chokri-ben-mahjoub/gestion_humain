@@ -55,70 +55,84 @@ function Detail({ row, month, onClose }: { row: PayRow; month: string; onClose: 
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payroll'] }),
   });
 
+  const [tab, setTab] = useState('fiche');
+  const data = query.data;
   return (
-    <Panel size="large" title={row.employee} onClose={onClose}>
+    <Panel size="large" title={row.employee} onClose={onClose}
+      tabs={{
+        value: tab, onChange: setTab,
+        options: [['fiche', t('Fiche de paie')], ['salaire', t('Salaire et primes')],
+          ...(data?.lastPayslip && !data.noSalary ? [['solde', t('Solde de tout compte')] as [string, string]] : [])],
+      }}
+      footer={data && !data.noSalary && (
+        <>
+          <div className="w-full rounded-2xl bg-forest px-4 py-2.5 text-white">
+            <p className="flex justify-between gap-3 text-lg font-extrabold"><span>{t('Net à payer')}</span><span>{money(data.payslip.net, data.payslip.currency)}</span></p>
+            <p className="flex justify-between gap-3 text-sm text-white/70"><span>{t('Brut')} {money(data.payslip.gross, data.payslip.currency)}</span><span>{t('Coût employeur')} {money(data.payslip.employerCost, data.payslip.currency)}</span></p>
+          </div>
+          <PdfButton employeeId={row.employeeId} month={month} label={t('Télécharger le PDF')} />
+          {data.validated ? (
+            <button type="button" className="btn-danger" disabled={action.isPending}
+              onClick={() => ask({ title: t('Annuler la validation ?'), detail: t('{name}, {month} : la fiche redevient un brouillon et n’est plus visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Annuler la validation'), run: () => action.mutate({ path: `${base}/validate`, method: 'DELETE' }) })}>{t('Annuler la validation')}</button>
+          ) : (
+            <button type="button" className="btn-primary flex-1" disabled={action.isPending || month > today().slice(0, 7)}
+              onClick={() => ask({ safe: true, title: t('Valider la fiche de paie ?'), detail: t('{name}, {month} : les montants seront figés et la fiche visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Valider la fiche'), run: () => action.mutate({ path: `${base}/validate`, method: 'POST' }) })}>{t('Valider la fiche')}</button>
+          )}
+        </>
+      )}>
       <Loaded query={query}>{({ payslip: p, validated, noSalary, items, baseSalary, loanBalance = 0, lastPayslip }) => (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <p className="flex items-center gap-2 text-muted">
             <span className="first-letter:uppercase">{monthName(month)}</span>
             <Badge tone={validated ? 'good' : 'warn'}>{validated ? t('Validée') : t('Brouillon')}</Badge>
           </p>
           <Alert>{action.error?.message}</Alert>
 
-          <form className="flex items-end gap-2" onSubmit={(e) => {
-            e.preventDefault();
-            const value = new FormData(e.currentTarget).get('baseSalary');
-            action.mutate({ path: `/payroll/salary/${row.employeeId}`, body: { baseSalary: value }, method: 'PUT' });
-          }}>
-            <label className="block flex-1"><span className="label">{t('Salaire de base mensuel ({currency})', { currency: p.currency })}</span>
-              <input key={baseSalary} className="input" name="baseSalary" type="number" min="0" step="0.001" required defaultValue={baseSalary ?? ''} />
-            </label>
-            <button className="btn-ghost" disabled={action.isPending}>{t('Enregistrer')}</button>
-          </form>
-          {validated && <p className="text-sm text-muted">{t('Cette fiche est figée : un changement ne s’appliquera qu’après annulation de la validation.')}</p>}
+          <div className="space-y-4" hidden={tab !== 'salaire' && !(noSalary && tab === 'fiche')}>
+            <form className="flex items-end gap-2" onSubmit={(e) => {
+              e.preventDefault();
+              const value = new FormData(e.currentTarget).get('baseSalary');
+              action.mutate({ path: `/payroll/salary/${row.employeeId}`, body: { baseSalary: value }, method: 'PUT' });
+            }}>
+              <label className="block flex-1"><span className="label">{t('Salaire de base mensuel ({currency})', { currency: p.currency })}</span>
+                <input key={baseSalary} className="input" name="baseSalary" type="number" min="0" step="0.001" required defaultValue={baseSalary ?? ''} />
+              </label>
+              <button className="btn-ghost" disabled={action.isPending}>{t('Enregistrer')}</button>
+            </form>
+            {validated && <p className="text-sm text-muted">{t('Cette fiche est figée : un changement ne s’appliquera qu’après annulation de la validation.')}</p>}
+          </div>
+          {lastPayslip && !noSalary && <div hidden={tab !== 'solde'}><Settlement employeeId={row.employeeId} validated={validated} /></div>}
 
-          {lastPayslip && !noSalary && <Settlement employeeId={row.employeeId} validated={validated} />}
-
-          {noSalary ? <Empty>{t('Saisissez le salaire de base pour calculer la paie.')}</Empty> : (
-            <>
-              {!validated && p.counts.missingDays > 0 && (
-                <p className="rounded-2xl bg-amber-500/20 px-4 py-3 text-sm font-semibold">
-                  {t('{n} jour(s) ouvré(s) sans saisie de présence : ils sont payés.', { n: p.counts.missingDays })}
-                </p>
-              )}
-              <Lines title={t('Rémunération')} lines={p.earnings} currency={p.currency} />
-              <Lines title={t('Cotisations salariales')} lines={p.contributions} currency={p.currency} negative />
-              <Lines title={t('Impôts')} lines={p.taxes} currency={p.currency} negative />
-              <Lines title={t('Primes non imposables')} lines={p.nonTaxable} currency={p.currency} />
-              <Lines title={t('Retenues')} lines={p.deductions} currency={p.currency} negative />
-              <Lines title={t('Remboursement de frais')} lines={p.reimbursements ?? []} currency={p.currency} />
-              <div className="rounded-2xl bg-forest px-4 py-3 text-white">
-                <p className="flex justify-between gap-3 text-lg font-extrabold"><span>{t('Net à payer')}</span><span>{money(p.net, p.currency)}</span></p>
-                <p className="flex justify-between gap-3 text-sm text-white/70"><span>{t('Brut')} {money(p.gross, p.currency)}</span><span>{t('Coût employeur')} {money(p.employerCost, p.currency)}</span></p>
-              </div>
-              {loanBalance > 0 && (
-                <p className={`rounded-2xl px-4 py-3 text-sm font-semibold ${lastPayslip ? 'bg-red-500/15 text-red-800 dark:text-red-200' : 'bg-soft'}`}>
-                  {t('Avances et prêts : reste dû après cette fiche {amount}', { amount: money(loanBalance, p.currency) })}
-                  {lastPayslip && <><br />{t('Dernière paie avant le départ : ajustez la mensualité ou enregistrez un versement direct.')}</>}
-                </p>
-              )}
-            </>
-          )}
-
-          <ItemsEditor items={items} month={month} employeeId={row.employeeId} validated={validated} action={action} />
-
-          {!noSalary && (
-            <div className="flex flex-wrap gap-2">
-              <PdfButton employeeId={row.employeeId} month={month} label={t('Télécharger le PDF')} />
-              {validated ? (
-                <button type="button" className="btn-danger" disabled={action.isPending}
-                  onClick={() => ask({ title: t('Annuler la validation ?'), detail: t('{name}, {month} : la fiche redevient un brouillon et n’est plus visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Annuler la validation'), run: () => action.mutate({ path: `${base}/validate`, method: 'DELETE' }) })}>{t('Annuler la validation')}</button>
-              ) : (
-                <button type="button" className="btn-primary flex-1" disabled={action.isPending || month > today().slice(0, 7)}
-                  onClick={() => ask({ safe: true, title: t('Valider la fiche de paie ?'), detail: t('{name}, {month} : les montants seront figés et la fiche visible par la personne.', { name: row.employee, month: monthName(month) }), action: t('Valider la fiche'), run: () => action.mutate({ path: `${base}/validate`, method: 'POST' }) })}>{t('Valider la fiche')}</button>
-              )}
-            </div>
-          )}
+          <div className="space-y-4" hidden={tab !== 'fiche'}>
+            {noSalary ? <Empty>{t('Saisissez le salaire de base pour calculer la paie.')}</Empty> : (
+              <>
+                {!validated && lastPayslip && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-500/20 px-4 py-3 text-sm font-semibold">
+                    <p className="flex-1 basis-60">{t('Dernière fiche avant le départ : préparez d’abord le solde de tout compte.')}</p>
+                    <button type="button" className="btn-ghost !min-h-9" onClick={() => setTab('solde')}>{t('Préparer le solde')}</button>
+                  </div>
+                )}
+                {!validated && p.counts.missingDays > 0 && (
+                  <p className="rounded-2xl bg-amber-500/20 px-4 py-3 text-sm font-semibold">
+                    {t('{n} jour(s) ouvré(s) sans saisie de présence : ils sont payés.', { n: p.counts.missingDays })}
+                  </p>
+                )}
+                <Lines title={t('Rémunération')} lines={p.earnings} currency={p.currency} />
+                <Lines title={t('Cotisations salariales')} lines={p.contributions} currency={p.currency} negative />
+                <Lines title={t('Impôts')} lines={p.taxes} currency={p.currency} negative />
+                <Lines title={t('Primes non imposables')} lines={p.nonTaxable} currency={p.currency} />
+                <Lines title={t('Retenues')} lines={p.deductions} currency={p.currency} negative />
+                <Lines title={t('Remboursement de frais')} lines={p.reimbursements ?? []} currency={p.currency} />
+                {loanBalance > 0 && (
+                  <p className={`rounded-2xl px-4 py-3 text-sm font-semibold ${lastPayslip ? 'bg-red-500/15 text-red-800 dark:text-red-200' : 'bg-soft'}`}>
+                    {t('Avances et prêts : reste dû après cette fiche {amount}', { amount: money(loanBalance, p.currency) })}
+                    {lastPayslip && <><br />{t('Dernière paie avant le départ : ajustez la mensualité ou enregistrez un versement direct.')}</>}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div hidden={tab !== 'salaire'}><ItemsEditor items={items} month={month} employeeId={row.employeeId} validated={validated} action={action} /></div>
         </div>
       )}</Loaded>
     </Panel>

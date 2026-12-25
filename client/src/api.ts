@@ -26,6 +26,12 @@ export interface User {
 }
 export interface Session { accessToken: string; user: User }
 export type ContractType = 'cdi' | 'cdd' | 'stage' | 'freelance';
+export interface ContractTemplate { title: string; articles: { title: string; text: string }[] }
+export interface ContractSettings {
+  signatory: string; signatoryRole: string; city: string;
+  /** Vide : modèle d'origine. */
+  templates: Record<ContractType, ContractTemplate | null>;
+}
 export interface Contract {
   id: string; type: ContractType; startDate: string; endDate: string | null; trialEnd: string | null; note: string | null;
   /** Motif d'un CDD, puis ce qui figure sur le contrat à signer. */

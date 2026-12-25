@@ -56,6 +56,8 @@ html[lang="ar"] :is(h1, h2, h3) { letter-spacing: normal; line-height: 1.35; }
 /* Le panneau entre par son bord : la droite, ou la gauche en arabe. */
 @keyframes slide { from { transform: translateX(var(--slide-from)); } }
 @keyframes fade { from { opacity: 0; } }
+/* Une seule barre de défilement : celle du panneau, pas celle de la page derrière. */
+html:has(dialog[open]) { overflow: hidden; }
 .panel { --slide-from: 100%; animation: slide .25s ease-out; }
 [dir="rtl"] .panel { --slide-from: -100%; }
 .panel::backdrop { animation: fade .25s ease-out; }

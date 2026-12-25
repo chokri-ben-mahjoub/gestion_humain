@@ -5,7 +5,7 @@ import { fullDate, objectiveStatuses, ratings, reviewKinds, reviewStatuses, shor
 import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
-import { Alert, Badge, Empty, Loaded, type Tone } from './ui';
+import { Alert, Badge, Empty, Loaded, Segmented, type Tone } from './ui';
 
 export const reviewTone: Record<Review['status'], Tone> = { preparation: 'warn', partagee: 'info', terminee: 'good' };
 const objectiveTone: Record<Objective['status'], Tone> = { en_cours: 'info', atteint: 'good', partiel: 'warn', non_atteint: 'bad' };
@@ -56,8 +56,10 @@ function ReviewerForm({ review: r }: { review: Review }) {
           </select>
         </label>
       </div>
-      <Area name="strengths" label={t('Points forts')} value={r.strengths} />
-      <Area name="improvements" label={t('Points à améliorer')} value={r.improvements} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Area name="strengths" label={t('Points forts')} value={r.strengths} />
+        <Area name="improvements" label={t('Points à améliorer')} value={r.improvements} />
+      </div>
       <Area name="summary" label={t('Avis général')} value={r.summary} />
       <Alert>{send.error?.message}</Alert>
       {send.isSuccess && <Alert tone="good">{t('Enregistré.')}</Alert>}
@@ -133,7 +135,6 @@ function Objectives({ employeeId, list, canReview }: { employeeId: string; list:
   const send = useSend();
   return (
     <section className="space-y-3">
-      <h3 className="text-lg font-extrabold">{t('Objectifs')}</h3>
       <Alert>{send.error?.message}</Alert>
       {list.length === 0 ? <p className="text-sm text-muted">{t('Aucun objectif.')}</p> : (
         <ul className="divide-y divide-line">
@@ -198,13 +199,14 @@ function NewReview({ employeeId }: { employeeId: string }) {
 
 /** Objectifs et évaluations d'une personne, pour elle-même ou pour qui l'évalue. */
 export default function Reviews({ employeeId }: { employeeId: string }) {
+  const [tab, setTab] = useState<'evaluations' | 'objectifs'>('evaluations');
   const query = useQuery({ queryKey: ['reviews', 'employee', employeeId], queryFn: () => api<PersonReviews>(`/reviews/employee/${employeeId}`) });
   return (
     <Loaded query={query}>{({ canReview, reviews, objectives }) => (
-      <div className="space-y-6">
-        <Objectives employeeId={employeeId} list={objectives} canReview={canReview} />
-        <section className="space-y-3">
-          <h3 className="text-lg font-extrabold">{t('Évaluations')}</h3>
+      <div className="space-y-4">
+        <Segmented value={tab} onChange={setTab} options={[['evaluations', t('Évaluations')], ['objectifs', `${t('Objectifs')} (${objectives.length})`]]} />
+        <div hidden={tab !== 'objectifs'}><Objectives employeeId={employeeId} list={objectives} canReview={canReview} /></div>
+        <section className="space-y-3" hidden={tab !== 'evaluations'}>
           {canReview && reviews.every((r) => r.status === 'terminee') && <NewReview employeeId={employeeId} />}
           {reviews.length === 0 ? <Empty>{t('Aucune évaluation.')}</Empty>
             : <ul className="space-y-3">{reviews.map((r) => <ReviewCard key={r.id} review={r} canReview={canReview} />)}</ul>}
