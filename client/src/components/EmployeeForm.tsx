@@ -8,14 +8,14 @@ import Documents from './Documents';
 import PhotoPicker from './PhotoPicker';
 import ProfileFields from './ProfileFields';
 import { ask } from './Confirmation';
-import { Alert, Modal } from './ui';
+import { Alert, Panel } from './ui';
 import { t } from '../i18n';
 
 /** Affiche une seule fois le mot de passe provisoire à transmettre. */
 export function TemporaryPassword({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Modal title={t('Mot de passe provisoire')} onClose={onClose}>
+    <Panel title={t('Mot de passe provisoire')} onClose={onClose}>
       <p className="text-muted">{t('Transmettez ces identifiants à la personne. Ce mot de passe ne sera plus affiché.')}</p>
       <div className="my-4 rounded-2xl bg-soft p-4">
         <p className="text-sm font-semibold break-all">{email}</p>
@@ -25,7 +25,7 @@ export function TemporaryPassword({ email, password, onClose }: { email: string;
         <button type="button" className="btn-ghost" onClick={() => navigator.clipboard.writeText(password).then(() => setCopied(true))}>{copied ? t('Copié') : t('Copier')}</button>
         <button type="button" className="btn-primary" onClick={onClose}>{t('Terminé')}</button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -78,7 +78,7 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
   );
 
   return (
-    <Modal title={employee ? t('Modifier la fiche') : t('Nouvel employé')} onClose={onClose}>
+    <Panel size="large" title={employee ? t('Modifier la fiche') : t('Nouvel employé')} onClose={onClose}>
       {employee
         ? <div className="mb-5"><PhotoPicker id={employee.id} name={`${employee.firstName} ${employee.lastName}`} /></div>
         : <p className="mb-4 text-sm text-muted">{t('La photo s’ajoute après la création, avec le crayon de la fiche.')}</p>}
@@ -160,6 +160,6 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
           <Documents employeeId={employee.id} />
         </section>
       )}
-    </Modal>
+    </Panel>
   );
 }

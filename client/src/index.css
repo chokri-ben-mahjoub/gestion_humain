@@ -53,7 +53,13 @@ html[lang="ar"] :is(h1, h2, h3) { letter-spacing: normal; line-height: 1.35; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .rise { animation: rise .3s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+/* Le panneau entre par son bord : la droite, ou la gauche en arabe. */
+@keyframes slide { from { transform: translateX(var(--slide-from)); } }
+@keyframes fade { from { opacity: 0; } }
+.panel { --slide-from: 100%; animation: slide .25s ease-out; }
+[dir="rtl"] .panel { --slide-from: -100%; }
+.panel::backdrop { animation: fade .25s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rise, .panel, .panel::backdrop { animation: none; } }
 
 /* Impression : le contenu seul, sans menus ni boutons d'action. */
 @media print {

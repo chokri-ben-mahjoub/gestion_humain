@@ -5,7 +5,7 @@ import { fullDate, leaveStatuses, loanKinds, money, monthName, today } from '../
 import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, type Tone } from './ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, type Tone } from './ui';
 
 const tone: Record<Loan['status'], Tone> = { en_attente: 'warn', approuve: 'info', refuse: 'bad', annule: 'neutral' };
 
@@ -21,7 +21,7 @@ function RequestForm({ admin, onClose }: { admin: boolean; onClose: () => void }
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['payroll'] }); onClose(); },
   });
   return (
-    <Modal title={t('Nouvelle demande d’avance ou de prêt')} onClose={onClose}>
+    <Panel title={t('Nouvelle demande d’avance ou de prêt')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
         e.preventDefault();
         create.mutate(Object.fromEntries(new FormData(e.currentTarget)));
@@ -53,7 +53,7 @@ function RequestForm({ admin, onClose }: { admin: boolean; onClose: () => void }
           : t('Les RH fixent la mensualité, retenue ensuite sur votre salaire.')}</p>
         <button className="btn-primary w-full" disabled={create.isPending}>{t('Envoyer la demande')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

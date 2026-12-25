@@ -7,7 +7,7 @@ import EmployeeForm, { TemporaryPassword } from '../components/EmployeeForm';
 import History from '../components/History';
 import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
-import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, Loaded, Panel, PageTitle, Segmented, useStartView } from '../components/ui';
 import { pageNames, roles } from '../format';
 import { t } from '../i18n';
 
@@ -31,7 +31,7 @@ function UserForm({ user, onClose }: { user: Account; onClose: () => void }) {
     else send();
   };
   return (
-    <Modal title={t('Modifier l’utilisateur')} onClose={onClose}>
+    <Panel title={t('Modifier l’utilisateur')} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit}>
         <Alert>{save.error?.message}</Alert>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -61,7 +61,7 @@ function UserForm({ user, onClose }: { user: Account; onClose: () => void }) {
         {self && <p className="text-sm text-muted">{t('Vous ne pouvez pas changer votre propre rôle ni désactiver votre compte.')}</p>}
         <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -74,7 +74,7 @@ function PasswordReset({ user, onClose }: { user: Account; onClose: () => void }
   });
   if (reset.data) return <TemporaryPassword email={user.email} password={reset.data.temporaryPassword} onClose={onClose} />;
   return (
-    <Modal title={t('Mot de passe de {name}', { name: `${user.firstName} ${user.lastName}` })} onClose={onClose}>
+    <Panel title={t('Mot de passe de {name}', { name: `${user.firstName} ${user.lastName}` })} onClose={onClose}>
       <p className="mb-4 text-muted">{t('La personne sera déconnectée et devra remplacer ce mot de passe à sa prochaine connexion.')}</p>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); reset.mutate({ password }); }}>
         <Alert>{reset.error?.message}</Alert>
@@ -87,7 +87,7 @@ function PasswordReset({ user, onClose }: { user: Account; onClose: () => void }
           <button className="btn-primary" disabled={reset.isPending}>{t('Utiliser ce mot de passe')}</button>
         </div>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -229,7 +229,7 @@ function ResetData() {
         <Icon name="alert" className="size-4" />{t('Vider toutes les données')}
       </button>
       {open && (
-        <Modal title={t('Vider toutes les données')} onClose={close}>
+        <Panel title={t('Vider toutes les données')} onClose={close}>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
             <p className="rounded-2xl bg-red-500/15 px-4 py-3 font-semibold text-red-800 dark:text-red-200">
               {t('Cette action est définitive : les données supprimées ne peuvent pas être récupérées.')}
@@ -245,7 +245,7 @@ function ResetData() {
             </label>
             <button className="btn-danger w-full" disabled={reset.isPending || confirmation !== 'VIDER'}>{t('Supprimer définitivement')}</button>
           </form>
-        </Modal>
+        </Panel>
       )}
     </div>
   );
@@ -271,7 +271,7 @@ function DemoData() {
         <Icon name="users" className="size-4" />{t('Charger les données de démonstration')}
       </button>
       {open && (
-        <Modal title={t('Charger les données de démonstration')} onClose={close}>
+        <Panel title={t('Charger les données de démonstration')} onClose={close}>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); demo.mutate(); }}>
             <Alert>{demo.error?.message}</Alert>
             <label className="block"><span className="label">{t('Votre mot de passe')}</span>
@@ -280,7 +280,7 @@ function DemoData() {
             </label>
             <button className="btn-primary w-full" disabled={demo.isPending}>{t('Charger les données de démonstration')}</button>
           </form>
-        </Modal>
+        </Panel>
       )}
     </div>
   );

@@ -4,7 +4,7 @@ import { api, type ClockConnection, type ClockDevice, type ClockModel, type Time
 import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
-import { Alert, Badge, Empty, Modal } from './ui';
+import { Alert, Badge, Empty, Panel } from './ui';
 
 const models: Record<ClockModel, string> = {
   zk_reseau: t('ZKTeco réseau : empreinte ou badge (K40, MB360, iClock…)'),
@@ -40,7 +40,7 @@ function Form({ device, data, onClose }: { device: ClockDevice | null; data: Tim
     save.mutate({ ...body, isActive: isActive === 'on' });
   };
   return (
-    <Modal title={device ? device.name : t('Ajouter un appareil')} onClose={onClose}>
+    <Panel size="moyen" title={device ? device.name : t('Ajouter un appareil')} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit}>
         <label className="block"><span className="label">{t('Type d’appareil')}</span>
           <select className="input" name="model" value={model} onChange={(e) => setModel(e.target.value as ClockModel)}>
@@ -96,7 +96,7 @@ function Form({ device, data, onClose }: { device: ClockDevice | null; data: Tim
         <Alert>{save.error?.message}</Alert>
         <button className="btn-primary w-full" disabled={save.isPending}>{t('Enregistrer')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }
 

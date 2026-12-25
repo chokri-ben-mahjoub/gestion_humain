@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api';
 import { leaveTypes, today } from '../format';
-import { Alert, Modal } from './ui';
+import { Alert, Panel } from './ui';
 import { t } from '../i18n';
 
 export default function LeaveForm({ onClose }: { onClose: () => void }) {
@@ -14,7 +14,7 @@ export default function LeaveForm({ onClose }: { onClose: () => void }) {
     onSuccess: () => { void queryClient.invalidateQueries(); onClose(); },
   });
   return (
-    <Modal title={t('Nouvelle demande de congé')} onClose={onClose}>
+    <Panel title={t('Nouvelle demande de congé')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
         e.preventDefault();
         create.mutate(Object.fromEntries(new FormData(e.currentTarget)));
@@ -40,6 +40,6 @@ export default function LeaveForm({ onClose }: { onClose: () => void }) {
         <p className="text-sm text-muted">{t('Les week-ends et les jours fériés ne sont pas décomptés.')}</p>
         <button className="btn-primary w-full" disabled={create.isPending}>{t('Envoyer la demande')}</button>
       </form>
-    </Modal>
+    </Panel>
   );
 }

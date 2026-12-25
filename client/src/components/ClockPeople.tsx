@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Check } from './Timeclock';
-import { Alert, Avatar, Badge, Loaded, Modal } from './ui';
+import { Alert, Avatar, Badge, Loaded, Panel } from './ui';
 
 const shiftAt = (p: ClockPerson, shifts: Shift[]) => {
   const id = p.shifts.find((s) => s.startDate <= today())?.shiftId;
@@ -22,7 +22,7 @@ function Person({ person: p, shifts, onClose }: { person: ClockPerson; shifts: S
   const shift = useMutation({ mutationFn: (body: object) => api(`/timeclock/people/${p.id}/shift`, body, 'PUT'), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (day: string) => api(`/timeclock/people/${p.id}/shift/${day}`, undefined, 'DELETE'), onSuccess: refresh });
   return (
-    <Modal title={p.name} onClose={onClose}>
+    <Panel size="moyen" title={p.name} onClose={onClose}>
       <div className="space-y-6">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); number.mutate(); }}>
           <label className="block"><span className="label">{t('Numéro dans la pointeuse')}</span>
@@ -60,7 +60,7 @@ function Person({ person: p, shifts, onClose }: { person: ClockPerson; shifts: S
           <p className="text-sm text-muted">{t('Équipes alternées : ajoutez un changement d’horaire à chaque date de rotation.')}</p>
         </form>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
