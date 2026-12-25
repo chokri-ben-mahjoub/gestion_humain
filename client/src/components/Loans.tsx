@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Employee, type Loan } from '../api';
 import { fullDate, leaveStatuses, loanKinds, money, monthName, today } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, type Tone } from './ui';
 
@@ -75,10 +76,9 @@ function PlanFields({ loan }: { loan: Loan }) {
 function LoanCard({ loan, admin }: { loan: Loan; admin: boolean }) {
   const queryClient = useQueryClient();
   const [panel, setPanel] = useState<'plan' | 'versement' | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const act = useMutation({
     mutationFn: ({ path, body, method }: { path: string; body?: object; method?: string }) => api(`/loans/${path}`, body, method),
-    onSuccess: () => { setPanel(null); setConfirming(false); },
+    onSuccess: () => { setPanel(null); },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['payroll'] }),
   });
   const approved = loan.status === 'approuve';
@@ -127,7 +127,7 @@ function LoanCard({ loan, admin }: { loan: Loan; admin: boolean }) {
                 <span className="flex items-center gap-2 font-semibold whitespace-nowrap">{money(r.amount)}
                   {admin && !r.month && (
                     <button type="button" className="btn-ghost !min-h-9 !px-2" aria-label={t('Supprimer le versement')} disabled={act.isPending}
-                      onClick={() => act.mutate({ path: `repayments/${r.id}`, method: 'DELETE' })}><Icon name="close" className="size-4" /></button>
+                      onClick={() => ask({ title: t('Supprimer ce versement ?'), detail: t('{amount} s’ajouteront au reste à rembourser.', { amount: money(r.amount) }), action: t('Supprimer'), run: () => act.mutate({ path: `repayments/${r.id}`, method: 'DELETE' }) })}><Icon name="close" className="size-4" /></button>
                   )}
                 </span>
               </li>
@@ -144,9 +144,11 @@ function LoanCard({ loan, admin }: { loan: Loan; admin: boolean }) {
           <PlanFields loan={loan} />
           <input className="input" name="comment" placeholder={t('Commentaire (facultatif)')} aria-label={t('Commentaire')} maxLength={300} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="btn-danger" disabled={act.isPending} onClick={(e) => act.mutate({
-              path: `${loan.id}/decision`, body: { decision: 'refuse', comment: new FormData(e.currentTarget.form!).get('comment') },
-            })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
+            <button type="button" className="btn-danger" disabled={act.isPending} onClick={(e) => {
+              const comment = new FormData(e.currentTarget.form!).get('comment');
+              ask({ title: t('Refuser cette demande ?'), detail: `${loan.employee} · ${money(loan.amount)} — ${t('La décision est définitive et ne pourra pas être modifiée.')}`, action: t('Refuser'),
+                run: () => act.mutate({ path: `${loan.id}/decision`, body: { decision: 'refuse', comment } }) });
+            }}><Icon name="close" className="size-4" />{t('Refuser')}</button>
             <button className="btn-primary" disabled={act.isPending}><Icon name="check" className="size-4" />{t('Accorder')}</button>
           </div>
         </form>
@@ -156,9 +158,9 @@ function LoanCard({ loan, admin }: { loan: Loan; admin: boolean }) {
           <button type="button" className="btn-ghost" aria-expanded={panel === 'plan'} onClick={() => show('plan')}>{t('Modifier la mensualité')}</button>
           <button type="button" className="btn-ghost" aria-expanded={panel === 'versement'} onClick={() => show('versement')}>{t('Versement direct')}</button>
           {repaid === 0 && (
-            <button type="button" className="btn-danger" disabled={act.isPending} onBlur={() => setConfirming(false)}
-              onClick={() => (confirming ? act.mutate({ path: `${loan.id}/cancel`, body: {} }) : setConfirming(true))}>
-              {confirming ? t('Confirmer') : t('Annuler l’accord')}
+            <button type="button" className="btn-danger" disabled={act.isPending}
+              onClick={() => ask({ title: t('Annuler cet accord ?'), detail: t('La demande sera marquée comme annulée.'), action: t('Annuler l’accord'), run: () => act.mutate({ path: `${loan.id}/cancel`, body: {} }) })}>
+              {t('Annuler l’accord')}
             </button>
           )}
         </div>
@@ -185,7 +187,7 @@ function LoanCard({ loan, admin }: { loan: Loan; admin: boolean }) {
       )}
       {!admin && loan.status === 'en_attente' && (
         <button type="button" className="btn-ghost" disabled={act.isPending}
-          onClick={() => act.mutate({ path: `${loan.id}/cancel`, body: {} })}>{t('Annuler la demande')}</button>
+          onClick={() => ask({ title: t('Annuler cette demande ?'), detail: t('Pour la reprendre, il faudra en créer une nouvelle.'), action: t('Annuler la demande'), run: () => act.mutate({ path: `${loan.id}/cancel`, body: {} }) })}>{t('Annuler la demande')}</button>
       )}
     </li>
   );

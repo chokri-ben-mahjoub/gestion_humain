@@ -4,6 +4,7 @@ import { api, type Holiday } from '../api';
 import { useAuth } from '../auth';
 import { today, weekDate } from '../format';
 import { t } from '../i18n';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Empty, Loaded } from './ui';
 
@@ -76,7 +77,7 @@ export default function Holidays() {
                 </div>
                 {isAdmin && (
                   <button type="button" className="btn-ghost !min-h-10 !px-2.5" disabled={remove.isPending}
-                    aria-label={t('Retirer {name}', { name: t(h.name) })} onClick={() => remove.mutate(h.day)}><Icon name="close" className="size-4" /></button>
+                    aria-label={t('Retirer {name}', { name: t(h.name) })} onClick={() => ask({ title: t('Retirer {name} ?', { name: t(h.name) }), detail: t('Les congés qui contiennent ce jour seront recomptés.'), action: t('Retirer'), run: () => remove.mutate(h.day) })}><Icon name="close" className="size-4" /></button>
                 )}
               </li>
             ))}

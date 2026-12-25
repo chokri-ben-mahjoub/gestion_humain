@@ -7,6 +7,7 @@ import Contracts, { ContractFields } from './Contracts';
 import Documents from './Documents';
 import PhotoPicker from './PhotoPicker';
 import ProfileFields from './ProfileFields';
+import { ask } from './Confirmation';
 import { Alert, Modal } from './ui';
 import { t } from '../i18n';
 
@@ -56,12 +57,15 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    save.mutate({ ...data, isActive: employee ? data.isActive === 'on' : true }, {
+    const isActive = employee ? data.isActive === 'on' : true;
+    const send = () => save.mutate({ ...data, isActive }, {
       onSuccess: (result) => {
         if (result) setSecret({ email: String(data.email), password: result.temporaryPassword });
         else done();
       },
     });
+    if (employee?.isActive && !isActive) ask({ title: t('Désactiver ce compte ?'), detail: t('{name} ne pourra plus se connecter.', { name: `${employee.firstName} ${employee.lastName}` }), action: t('Désactiver'), run: send });
+    else send();
   };
 
   if (secret) return <TemporaryPassword {...secret} onClose={done} />;
@@ -136,7 +140,10 @@ export default function EmployeeForm({ employee, onClose }: { employee: Employee
         <button className="btn-primary w-full" disabled={save.isPending}>{employee ? t('Enregistrer') : t('Créer l’employé')}</button>
         {employee && employee.id !== user!.id && (
           <button type="button" className="btn-ghost w-full" disabled={reset.isPending}
-            onClick={() => reset.mutate(undefined, { onSuccess: (r) => setSecret({ email: employee.email, password: r.temporaryPassword }) })}>
+            onClick={() => ask({
+              title: t('Réinitialiser le mot de passe ?'), detail: t('La personne sera déconnectée et devra remplacer ce mot de passe à sa prochaine connexion.'), action: t('Réinitialiser'),
+              run: () => reset.mutate(undefined, { onSuccess: (r) => setSecret({ email: employee.email, password: r.temporaryPassword }) }),
+            })}>
             {t('Réinitialiser le mot de passe')}
           </button>
         )}

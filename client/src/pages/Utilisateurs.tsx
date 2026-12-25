@@ -5,6 +5,7 @@ import { api, type Account, type ClosedPages, type Page } from '../api';
 import { useAuth } from '../auth';
 import EmployeeForm, { TemporaryPassword } from '../components/EmployeeForm';
 import History from '../components/History';
+import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView } from '../components/ui';
 import { pageNames, roles } from '../format';
@@ -21,10 +22,13 @@ function UserForm({ user, onClose }: { user: Account; onClose: () => void }) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    save.mutate({
+    const isActive = self || data.get('isActive') === 'on';
+    const send = () => save.mutate({
       firstName: data.get('firstName'), lastName: data.get('lastName'), email: data.get('email'),
-      role, isActive: self || data.get('isActive') === 'on',
+      role, isActive,
     });
+    if (user.isActive && !isActive) ask({ title: t('Désactiver ce compte ?'), detail: t('{name} ne pourra plus se connecter.', { name: `${user.firstName} ${user.lastName}` }), action: t('Désactiver'), run: send });
+    else send();
   };
   return (
     <Modal title={t('Modifier l’utilisateur')} onClose={onClose}>

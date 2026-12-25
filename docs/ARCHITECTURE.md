@@ -98,6 +98,7 @@ Schéma complet : [`db/migrations/001_init.sql`](../db/migrations/001_init.sql).
 - Personne ne valide sa propre demande, sauf un administrateur RH sans responsable.
 - Les congés se comptent en jours ouvrés (lundi à vendredi, hors jours fériés). Ajouter ou retirer un férié recompte les congés en attente ou approuvés.
 - Solde de congés payés = droit annuel de la fiche − jours approuvés − jours en attente, par année civile, sans report d'une année à l'autre. Les autres types de congé ne le réduisent pas.
+- Les suppressions, refus, annulations et validations de fiche de paie demandent confirmation par `ask()` (`client/src/components/Confirmation.tsx`). L'impression du navigateur ne garde que le contenu de la page.
 - Deux demandes d'une même personne ne peuvent pas se chevaucher (contrainte en base).
 - Les contrats d'une personne ne se chevauchent pas (contrainte en base). Un nouveau contrat clôt la veille celui qui n'a pas de fin.
 - Le tableau de bord annonce les fins de contrat, d'essai et les départs 30 jours avant. Un contrat expiré n'arrête ni la paie ni l'accès : seul un départ enregistré arrête la paie, et le compte se désactive à la main.

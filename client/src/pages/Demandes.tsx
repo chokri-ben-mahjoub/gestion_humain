@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, type AdminRequest, type Employee } from '../api';
 import { useAuth } from '../auth';
+import { ask } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import { Alert, Avatar, Badge, Empty, Loaded, Modal, PageTitle, Segmented, useStartView, type Tone } from '../components/ui';
 import { fullDate, leaveStatuses, requestTypes } from '../format';
@@ -51,10 +52,9 @@ function RequestForm({ admin, onClose }: { admin: boolean; onClose: () => void }
 function RequestCard({ request: r, admin }: { request: AdminRequest; admin: boolean }) {
   const queryClient = useQueryClient();
   const [comment, setComment] = useState('');
-  const [confirming, setConfirming] = useState(false);
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body: object }) => api(`/requests/${r.id}/${path}`, body),
-    onSettled: () => { setConfirming(false); return queryClient.invalidateQueries({ queryKey: ['requests'] }); },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['requests'] }),
   });
   const get = useMutation({ mutationFn: () => download(`/requests/${r.id}/pdf`, `${r.type.replace('_', '-')}-${r.reference}.pdf`) });
   const ready = r.status === 'approuve' && r.reference;
@@ -81,7 +81,7 @@ function RequestCard({ request: r, admin }: { request: AdminRequest; admin: bool
             value={comment} maxLength={300} onChange={(e) => setComment(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-danger" disabled={act.isPending}
-              onClick={() => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
+              onClick={() => ask({ title: t('Refuser cette demande ?'), detail: `${`${r.employee} · ${requestTypes[r.type]}`} — ${t('La décision est définitive et ne pourra pas être modifiée.')}`, action: t('Refuser'), run: () => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } }) })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
             <button type="button" className="btn-primary" disabled={act.isPending}
               onClick={() => act.mutate({ path: 'decision', body: { decision: 'approuve', comment } })}><Icon name="check" className="size-4" />{r.type === 'autre' ? t('Accepter') : t('Établir le document')}</button>
           </div>
@@ -91,13 +91,14 @@ function RequestCard({ request: r, admin }: { request: AdminRequest; admin: bool
         <div className="flex flex-wrap gap-2">
           {ready && <button type="button" className="btn-ghost" disabled={get.isPending} onClick={() => get.mutate()}>{t('Télécharger le PDF')}</button>}
           {ready && admin && (
-            <button type="button" className="btn-danger" disabled={act.isPending} onBlur={() => setConfirming(false)}
-              onClick={() => (confirming ? act.mutate({ path: 'cancel', body: {} }) : setConfirming(true))}>
-              {confirming ? t('Confirmer') : t('Annuler le document')}
+            <button type="button" className="btn-danger" disabled={act.isPending}
+              onClick={() => ask({ title: t('Annuler ce document ?'), detail: t('Le PDF ne pourra plus être téléchargé.'), action: t('Annuler le document'), run: () => act.mutate({ path: 'cancel', body: {} }) })}>
+              {t('Annuler le document')}
             </button>
           )}
           {!admin && r.status === 'en_attente' && (
-            <button type="button" className="btn-ghost" disabled={act.isPending} onClick={() => act.mutate({ path: 'cancel', body: {} })}>{t('Annuler la demande')}</button>
+            <button type="button" className="btn-ghost" disabled={act.isPending}
+              onClick={() => ask({ title: t('Annuler cette demande ?'), detail: t('Pour la reprendre, il faudra en créer une nouvelle.'), action: t('Annuler la demande'), run: () => act.mutate({ path: 'cancel', body: {} }) })}>{t('Annuler la demande')}</button>
           )}
         </div>
       )}

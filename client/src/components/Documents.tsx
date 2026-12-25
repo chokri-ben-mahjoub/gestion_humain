@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { api, download } from '../api';
 import { fullDate } from '../format';
+import { ask } from './Confirmation';
 import { Alert, Loaded } from './ui';
 import { t } from '../i18n';
 
@@ -12,7 +12,6 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? t('{n} Ko', { n: Math.cei
 
 export default function Documents({ employeeId }: { employeeId: string }) {
   const queryClient = useQueryClient();
-  const [confirming, setConfirming] = useState<string | null>(null);
   const query = useQuery({ queryKey: ['documents', employeeId], queryFn: () => api<Document[]>(`/documents/employee/${employeeId}`) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['documents', employeeId] });
   const add = useMutation({
@@ -38,9 +37,8 @@ export default function Documents({ employeeId }: { employeeId: string }) {
               </div>
               {d.canDelete && (
                 <button type="button" className="btn-danger !min-h-10 shrink-0" disabled={remove.isPending}
-                  onBlur={() => setConfirming(null)}
-                  onClick={() => (confirming === d.id ? remove.mutate(d.id) : setConfirming(d.id))}>
-                  {confirming === d.id ? t('Confirmer') : t('Supprimer')}
+                  onClick={() => ask({ title: t('Supprimer ce document ?'), detail: d.name, action: t('Supprimer'), run: () => remove.mutate(d.id) })}>
+                  {t('Supprimer')}
                 </button>
               )}
             </li>

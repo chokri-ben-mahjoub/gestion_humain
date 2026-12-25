@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, type Leave } from '../api';
 import { leaveStatuses, leaveTypes, period } from '../format';
+import { ask } from './Confirmation';
 import Icon from './Icon';
 import { Alert, Avatar, Badge, type Tone } from './ui';
 import { t } from '../i18n';
@@ -37,7 +38,7 @@ export default function LeaveCard({ leave, mine }: { leave: Leave; mine?: boolea
           <input className="input flex-1" placeholder={t('Commentaire (facultatif)')} aria-label={t('Commentaire')} value={comment} maxLength={300} onChange={(e) => setComment(e.target.value)} />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-danger" disabled={act.isPending}
-              onClick={() => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
+              onClick={() => ask({ title: t('Refuser cette demande ?'), detail: `${`${leave.employee} · ${period(leave.startDate, leave.endDate)}`} — ${t('La décision est définitive et ne pourra pas être modifiée.')}`, action: t('Refuser'), run: () => act.mutate({ path: 'decision', body: { decision: 'refuse', comment } }) })}><Icon name="close" className="size-4" />{t('Refuser')}</button>
             <button type="button" className="btn-primary" disabled={act.isPending}
               onClick={() => act.mutate({ path: 'decision', body: { decision: 'approuve', comment } })}><Icon name="check" className="size-4" />{t('Valider')}</button>
           </div>
@@ -45,7 +46,7 @@ export default function LeaveCard({ leave, mine }: { leave: Leave; mine?: boolea
       )}
       {mine && leave.status === 'en_attente' && (
         <button type="button" className="btn-ghost mt-3" disabled={act.isPending}
-          onClick={() => act.mutate({ path: 'cancel', body: {} })}>{t('Annuler la demande')}</button>
+          onClick={() => ask({ title: t('Annuler cette demande ?'), detail: t('Pour la reprendre, il faudra en créer une nouvelle.'), action: t('Annuler la demande'), run: () => act.mutate({ path: 'cancel', body: {} }) })}>{t('Annuler la demande')}</button>
       )}
     </li>
   );

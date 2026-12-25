@@ -68,7 +68,7 @@ function BottomBar({ pages: all, role }: { pages: typeof pages; role: Role }) {
   const rest = all.slice(shown.length);
   const item = (active: boolean) => `flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-bold ${active ? 'bg-forest text-lime' : 'text-muted'}`;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 flex gap-0.5 border-t border-line bg-surface px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+    <nav className="print:hidden! fixed inset-x-0 bottom-0 z-20 flex gap-0.5 border-t border-line bg-surface px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
       {shown.map((p) => (
         <NavLink key={p.path} to={p.path} end={p.path === '/'} className={({ isActive }) => item(isActive)}>
           <Icon name={p.icon} /><span className="max-w-full truncate">{p.label(role)}</span>
@@ -104,8 +104,8 @@ function Shell({ user }: { user: User }) {
   const allowed = pages.filter((p) => p.roles.includes(user.role) && open(p.path.slice(1) as Page));
   const name = `${user.firstName} ${user.lastName}`;
   return (
-    <div className="min-h-screen lg:ps-68">
-      <aside className="fixed inset-y-3 start-3 z-20 hidden w-62 flex-col rounded-[2rem] bg-forest p-4 text-white lg:flex">
+    <div className="min-h-screen lg:ps-68 print:ps-0!">
+      <aside className="print:hidden! fixed inset-y-3 start-3 z-20 hidden w-62 flex-col rounded-[2rem] bg-forest p-4 text-white lg:flex">
         <div className="px-2 pt-1"><Logo light /></div>
         <nav className="mt-8 space-y-1.5">
           {allowed.map((p) => (
@@ -134,7 +134,7 @@ function Shell({ user }: { user: User }) {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="print:hidden! sticky top-0 z-20 flex items-center justify-between border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur lg:hidden">
         <Logo compact />
         <div className="flex items-center gap-2">
           <Langue className="btn-ghost !min-h-10 !px-2.5" />
@@ -144,7 +144,7 @@ function Shell({ user }: { user: User }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-10">
+      <main className="print:max-w-none! print:p-0! mx-auto max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-10">
         <Routes>
           {allowed.map((p) => <Route key={p.path} path={p.path} element={<div key={key} className="rise">{p.element}</div>} />)}
           <Route path="/compte" element={<div className="rise"><Compte /></div>} />

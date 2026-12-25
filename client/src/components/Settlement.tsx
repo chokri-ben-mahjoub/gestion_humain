@@ -4,6 +4,7 @@ import { api, type Settlement as Data } from '../api';
 import { departureReasons, fullDate } from '../format';
 import { locale, t } from '../i18n';
 import ExportButton from './ExportButton';
+import { ask } from './Confirmation';
 import { Alert, Loaded } from './ui';
 
 const url = (id: string) => `/payroll/settlement/${id}`;
@@ -48,7 +49,7 @@ function Form({ employeeId, data }: { employeeId: string; data: Data }) {
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        {saved && <button type="button" className="btn-danger" disabled={save.isPending} onClick={() => save.mutate(undefined)}>{t('Retirer le solde')}</button>}
+        {saved && <button type="button" className="btn-danger" disabled={save.isPending} onClick={() => ask({ title: t('Retirer le solde de tout compte ?'), detail: t('Les montants saisis seront effacés de la fiche.'), action: t('Retirer'), run: () => save.mutate(undefined) })}>{t('Retirer le solde')}</button>}
         <button className="btn-primary flex-1" disabled={save.isPending}>{saved ? t('Mettre à jour le solde') : t('Ajouter à cette fiche')}</button>
       </div>
       {saved && <p className="text-sm text-muted">{t('Les montants sont dans la fiche ci-dessous. Validez-la pour obtenir le reçu à signer.')}</p>}

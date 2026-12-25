@@ -54,3 +54,16 @@ html[lang="ar"] :is(h1, h2, h3) { letter-spacing: normal; line-height: 1.35; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .rise { animation: rise .3s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* Impression : le contenu seul, sans menus ni boutons d'action. */
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  :is(.btn-primary, .btn-ghost, .btn-danger, [role="group"], [type="file"]) { display: none !important; }
+  .card { box-shadow: none; }
+  .overflow-x-auto { overflow: visible; }
+  :is(li, tr, .card:not(:has(table, li))) { break-inside: avoid; }
+  thead { display: table-header-group; }
+  h1, h2, h3 { break-after: avoid; }
+  .rise { animation: none; }
+}
